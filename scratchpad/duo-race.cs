@@ -1,0 +1,11 @@
+﻿var scene=Game.ActiveScene;
+var player=scene.GetAllComponents<PlayerController>().First(p=>!p.IsProxy);
+var chair=player.GetComponentInParent<BaseChair>();
+if (chair.IsValid()) chair.AskToLeave(player);
+player.StopPressing();
+await Task.Delay(450,cancellationToken);
+var prop=scene.GetAllObjects(true).First(g=>g.Name=="Duo race target");
+player.WorldPosition=prop.WorldPosition+Vector3.Up*15;
+await Task.Delay(650,cancellationToken);
+Votv.VotvWorldSync.Find(scene).RequestCollect(prop.Id,0);
+return new { prop.Id, Caller = Connection.Local.Id };

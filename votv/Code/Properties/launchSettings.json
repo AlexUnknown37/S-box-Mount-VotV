@@ -1,0 +1,9 @@
+{
+  "profiles": {
+    "Editor": {
+      "commandName": "Executable",
+      "executablePath": "D:/_Games/Steam/steamapps/common/sbox/sbox-dev.exe",
+      "commandLineArgs": "-project \u0022C:\\Users\\alexi\\.t3\\projects\\sbox-mounting\\votv\\votv.sbproj\u0022"
+    }
+  }
+}

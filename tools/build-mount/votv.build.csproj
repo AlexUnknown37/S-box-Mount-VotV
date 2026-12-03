@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Builds the VotV mount as a DLL for the s&box client's mounts/ folder, the way Facepunch ships its mounts.
+    Same source as the editor project; VOTV_TRUSTED lets this build open the game install directly.
+    dotnet build -c Release tools/build-mount  (set SboxDir if s&box isn't at the default below)
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>package.local.votv</AssemblyName>
+    <RootNamespace>Votv</RootNamespace>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <DefineConstants>$(DefineConstants);VOTV_TRUSTED</DefineConstants>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <SboxDir Condition="'$(SboxDir)' == ''">D:\_Games\Steam\steamapps\common\sbox</SboxDir>
+    <OutDir>$(MSBuildThisFileDirectory)..\..\build\votv\</OutDir>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
+    <GenerateDependencyFile>false</GenerateDependencyFile>
+    <DebugType>none</DebugType>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="..\..\votv\Assets\votv\thumbs\*.jpg" Link="Assets\votv\thumbs\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Compile Include="..\..\votv\Code\**\*.cs" LinkBase="Code" />
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>Ident</_Parameter1>
+      <_Parameter2>local.votv</_Parameter2>
+    </AssemblyAttribute>
+  </ItemGroup>
+  <ItemGroup>
+    <Reference Include="$(SboxDir)\bin\managed\Sandbox.*.dll" Private="false" />
+  </ItemGroup>
+</Project>

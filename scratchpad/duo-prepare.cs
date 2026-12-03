@@ -1,0 +1,10 @@
+﻿var scene = Game.ActiveScene;
+var clock = scene.GetAllComponents<Votv.VotvDayNight>().First();
+clock.DayNumber = 7;
+clock.TimeOfDay = .5f;
+clock.DayNightEnabled = false;
+var recv = scene.GetAllComponents<Votv.VotvReceiver>().First();
+var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+var sim = recv.GetType().GetProperty("Simulation", flags).GetValue(recv);
+sim.GetType().GetMethod("SetPoints").Invoke(sim, new object[] { 100 });
+return new { recv.GameObject.Id, Clock = clock.Tracker };
