@@ -245,7 +245,7 @@ Every class placed in `VotV/Content/maps/untitled_1`, with its instance count. C
 | `dirthole_item_3am_C` | 2 | dig spot works; the 3 AM-only condition is ignored |
 | `prop_openContainer_ffWdL_C` | 2 | opens as a storage window; in VotV it holds the props put on it |
 | `prop_openContainer_ffWdLS_C` | 2 | opens as a storage window; in VotV it holds the props put on it |
-| `antibreatherSPawner_C` | 1 | VotvNpcSync spawns a roaming stand-in |
+| `antibreatherSPawner_C` | 1 | VotvAntibreatherDen: night spawn loop, rock plug and den sting; the creature is the roaming stand-in (docs/antibreather-den.md) |
 | `cremator_C` | 1 | burn, gas, valve, door; no fireballs, burns or flammability table |
 | `daynightCycle_C` | 1 | synced clock, sun and survival rules; no weather, seasons, weekdays, daily tasks or drive-box delivery |
 | `deer_C` | 1 | placed deer ignored; VotvNpcSync spawns its own roaming deer |
@@ -266,7 +266,7 @@ Every class placed in `VotV/Content/maps/untitled_1`, with its instance count. C
 | `prop_openContainer_fridgeshelf3_C` | 1 | opens as a storage window; in VotV it holds the props put on it |
 | `prop_openContainer_scrapbox_C` | 1 | opens as a storage window; in VotV it holds the props put on it |
 | `prop_radio_atv_C` | 1 | ATV radio module; no stations |
-| `prop_safe_C` | 1 | opens as a container; the code lock (ui_safe) is skipped |
+| `prop_safe_C` | 1 | ui_safe wheel lock as VotV (docs/safe.md) |
 | `SkyLight` | 1 | replaced by s&box sky + ambient light |
 | `waterVolume_basementFlooder_C` | 1 | static water box; the basement-flood event never raises it |
 | `waterVolume_black_C` | 1 | swimmable; no special effect |
@@ -296,7 +296,7 @@ Every class placed in `VotV/Content/maps/untitled_1`, with its instance count. C
 | `prop_emptyBottle_C` | 11 | physics prop only |
 | `fireExtHolder_C` | 10 | drawn; holder logic missing |
 | `prop_batts_C` | 10 | batteries: nothing consumes them |
-| `prop_emptyFillablePot_C` | 10 | farm pot: no planting |
+| `prop_emptyFillablePot_C` | 10 | ported 2026-12-03 (compile-checked only): takes shovel dirt clumps (addDirt 3, map dirtLevel kept) and becomes `fpot_0` at 5; `broken` / `dropDirt` and `eff_dirtBreak` not ported |
 | `prop_fuse_C` | 10 | fuses for the coordinate towers / radio tower: nothing accepts them |
 | `prop_rock_C` | 10 | physics prop only |
 | `prop_screwdriver_C` | 10 | held only; vents open with the wrench |
@@ -310,7 +310,7 @@ Every class placed in `VotV/Content/maps/untitled_1`, with its instance count. C
 | `prop_metalTable2_C` | 7 | physics prop only |
 | `prop_sskull_C` | 7 | physics prop only |
 | `prop_curtains_s_C` | 6 | static |
-| `prop_emptyFillablePot_small_C` | 6 | no planting |
+| `prop_emptyFillablePot_small_C` | 6 | ported 2026-12-03 (compile-checked only): one dirt clump (addDirt 5) makes it `fpot_1`; `dropDirt` not ported |
 | `prop_medkit_xs_C` | 6 | no healing |
 | `prop_tunnelRock_C` | 6 | static mesh |
 | `lightOut_ceil_C` | 5 | light fixture drawn; lights-out event not run |
@@ -408,11 +408,11 @@ Every class placed in `VotV/Content/maps/untitled_1`, with its instance count. C
 | `prop_coffeevending_C` | 1 | cannot buy |
 | `prop_dreamplush_C` | 1 | physics prop only |
 | `prop_duc_C` | 1 | physics prop only |
-| `prop_emptyFillablePot_small_holyfuck_C` | 1 | no planting |
+| `prop_emptyFillablePot_small_holyfuck_C` | 1 | not wired (a `frozen` subclass, dirtLevel 1): plain prop, takes no dirt |
 | `prop_equipment_bikehelmet_C` | 1 | physics prop only |
 | `prop_equipment_fallboots_C` | 1 | physics prop only |
 | `prop_equipment_tinhat_C` | 1 | physics prop only |
-| `prop_farmPot_small_C` | 1 | no planting |
+| `prop_farmPot_small_C` | 1 | plantable `VotvFarmPot` since 2026-12-03 (compile-checked only) |
 | `prop_fork_C` | 1 | physics prop only |
 | `prop_fridge_C` | 1 | fridge body; doors hinge, no cooling or spoilage |
 | `prop_fridgeDoor2_C` | 1 | static mesh |
@@ -439,7 +439,7 @@ Every class placed in `VotV/Content/maps/untitled_1`, with its instance count. C
 | `prop_radDetec_C` | 1 | Geiger counter item inert (clicks come from proximity) |
 | `prop_rifle_C` | 1 | cannot shoot |
 | `prop_ritualKnife_C` | 1 | holdable physics prop, no tool action |
-| `prop_safeDoor_C` | 1 | static |
+| `prop_safeDoor_C` | 1 | swinger, locked until the safe opens (docs/safe.md) |
 | `prop_saw_C` | 1 | no action |
 | `prop_signExit_C` | 1 | static mesh |
 | `prop_signNoSmoke_C` | 1 | static mesh |
@@ -845,7 +845,7 @@ Item behaviours the mount has (`VotvItemKind` in `VotvPropMeta.cs`, actions in `
 
 ### Storage, containers, selling & mail (80)
 
-**Mount: Partial.** Containers open with rolled loot, sealed supply crates smash open, the ATV trunk works. Missing: cardboard box packing, order box and mailbox, point sacks and physical money, safe code, backpack, drone sack, treasure chest and key, plates and bowls that hold items.
+**Mount: Partial.** Containers open with rolled loot, sealed supply crates smash open, the ATV trunk works. Missing: cardboard box packing, order box and mailbox, point sacks and physical money, backpack, drone sack, treasure chest and key, plates and bowls that hold items.
 
 <details><summary>All 80 Blueprints (prefix <code>prop_</code>)</summary>
 
@@ -944,7 +944,7 @@ All 39 DataTables and 2 StringTables in the pak. Read = the mount parses the tab
 | `list_shrooms` | 12 | `struct_shroom` | Partial | VotvEcology: ground-surface rows only; wall/mesh-surface rows and effectObject skipped |
 | `list_signals` | 278 | `struct_signal_data` | Partial | SignalCatalog: size, price, unique, 4 audio levels. Images, text payloads, responses, polarity/location, special flags ignored |
 | `list_events` | 69 | `struct_event` | Hard-coded subset | only the 16 ariralPrank rows are transcribed into VotvEventDirector.PrankRows; the other 53 story-day rows are unused |
-| `list_physSound` | 55 | `struct_physSound` | Hard-coded subset | footstep (step_) and impact sounds transcribed into VotvFootsteps/VotvImpactSounds; soft/damaged/destroyed/scrape/particles unused |
+| `list_physSound` | 55 | `struct_physSound` | Read at run time | step/impact/soft/damaged/destroyed by mesh slot-0 physmat ([physics-sounds.md](physics-sounds.md)); scrape/particles unused |
 | `DT_RadioList` | 8 | `S_RadioChannel` | Ignored | 8 internet radio stations (obsolete radio plugin) |
 | `DT_RadioList_obsolete` | 5 | `S_RadioChannel` | Ignored | obsolete |
 | `Game` | 1 | `GameplayTagTableRow` | Ignored | gameplay tag table |
@@ -1003,7 +1003,7 @@ Systems with no mount code at all, by the table that defines them:
 | `VotvKerfur` | wheeled Kerfur: follows, fixes server racks, battery and charging cord |
 | `VotvKerfurOmega` | Kerfur-Omega: follow, idle, patrol, fix servers, hashcode report, transformers |
 | `VotvAriral` | one cloaked Ariral with 7 modes (prank, stalk, throw, slap, steal, lights, door) and reputation maths |
-| `VotvNpcSync` | mannequin waves (map mannequins step when unobserved), one roaming deer, one roaming antibreather |
+| `VotvNpcSync` | mannequin waves (map mannequins step when unobserved), one roaming deer, the den's night antibreather stand-in (spawned by VotvAntibreatherDen) |
 | `VotvEventDirector` | ambient events `ufo`, `flicker`, `ariral`, `spooky`, `mannequin`, `prank`; the 16 Ariral prank time slots; 6 of the 41 distinct prank-pool entries can run (`arirFollower`, `susArir`, `falseEnter`, `lightswitch`, `rockThrow`, `alienSounds`) |
 
 ### Story-day events (`list_events`, 69 rows)
@@ -1129,7 +1129,7 @@ Translated through `UmgPanel` today: `ui_consolesAtlas` (desk screens), `ui_cons
 | One-shots, loops, signal audio | `VotvAudio`, `VotvSound` | - |
 | Room ambience | 107 room volumes | Reverb (20 `ReverbEffect` presets; the room's preset name is read but not applied), sound mixes (`smix_rain`, `smix_underwater`, `smix_dream`, explosion deafness) |
 | Outdoor ambience | forest day and night beds, river | birds, crows, bugs, wind hits, thunder, winter and halloween sets |
-| Physics audio | impact sounds by name | `list_physSound` soft/damaged/destroyed/scrape columns; surface types are guessed from names |
+| Physics audio | `list_physSound` row per mesh physmat | scrape (no sliding-contact audio), particles, Blueprint physmat overrides |
 | Footsteps | per-surface, guessed | landscape layers and per-mesh physical materials |
 | Music | none | 31 tracks (`votv_0001`, the four `amb2_*` day-part tracks, menu and event themes) |
 | Voices | none | subtitles (`list_subtitles`), `effects/voices` |

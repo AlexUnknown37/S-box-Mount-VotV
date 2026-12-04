@@ -30,6 +30,8 @@ class VotvMap( string pakPath, string title ) : SceneLoader<VotvMount>
 	{
 		var map = Host.LoadWorld( PakPath );
 		foreach ( var warning in map.Warnings.Take( 10 ) ) Log.Warning( $"{PakPath}: {warning}" );
+		// Before meshes: CellPlan keeps the translated actors' meshes out of merged cells
+		_kismet = VotvKismet.Preflight( map.World );
 
 		BuildEnvironment( map.World );
 		BuildLandscape( map.World );
@@ -40,21 +42,23 @@ class VotvMap( string pakPath, string title ) : SceneLoader<VotvMount>
 		BuildDecals( map.World, new GameObject( true, "Decals" ), Vector3.Zero );
 		var switched = map.World.Controls.Where( c => c.Class == "lightswitch_C" ).SelectMany( c => c.Targets ).ToHashSet( StringComparer.OrdinalIgnoreCase );
 		// Lamps a wall switch doesn't already drive get their own use toggle (VotvToggleProp)
-		var lamps = map.World.Lights.Where( l => LampClasses.Contains( l.OwnerClass ?? "" ) && !switched.Contains( l.Owner ) ).Select( l => l.Owner ).ToHashSet( StringComparer.OrdinalIgnoreCase );
-		var holders = BuildLights( map.World, new GameObject( true, "Lights" ), Vector3.Zero, switched.Union( lamps ).ToHashSet( StringComparer.OrdinalIgnoreCase ) );
+		var lamps = map.World.Lights.Where( l => LampClasses.Contains( l.OwnerClass ?? "" ) && !switched.Contains( l.Owner ) && !_kismet.ContainsKey( l.Owner ) ).Select( l => l.Owner ).ToHashSet( StringComparer.OrdinalIgnoreCase );
+		var holders = BuildLights( map.World, new GameObject( true, "Lights" ), Vector3.Zero, switched.Union( lamps ).Union( _kismet.Keys ).ToHashSet( StringComparer.OrdinalIgnoreCase ) );
 		BuildInteractives( map.World, holders );
+		BuildTexts( map.World ); // before BuildBlueprints: a translated actor's text renders bind to their signs (K2_SetText)
+		BuildBlueprints( map.World, holders );
 		BuildMarkers( map.World );
 		BuildPickups( map.World );
 		BuildGarbagePiles( map.World );
 		BuildTrash( map.World );
 		VotvPropCatalog.Register();
-		BuildTexts( map.World );
 		BuildBrokenProps( map.World );
 		BuildSeats( map.World );
 		BuildDigSpots( map.World );
 		BuildToggles( map.World, holders, lamps );
 		// Before BuildHinges: the physics-hinged doors it must skip get their Rigidbody here
 		BuildMachines( map.World );
+		BuildDens( map.World );
 		BuildHinges( map.World );
 		BuildPower( map.World );
 		BuildLadders( map.World );
@@ -152,6 +156,7 @@ class VotvMap( string pakPath, string title ) : SceneLoader<VotvMount>
 			if ( info.Tint is { } tint ) decal.Tint = new Color( tint[0], tint[1], tint[2] );
 			decal.SortLayer = Math.Clamp( d.SortOrder + 128, 0, 255 );
 			decal.Enabled = true;
+			if ( d.Component is not null ) _components.TryAdd( $"{d.Owner}|{d.Component}", go ); // a translated grime_C binds its Decal here
 			if ( d.OwnerClass == "poster_C" ) VotvDecal.MakePoster( go, url );
 		}
 	}
@@ -279,8 +284,9 @@ class VotvMap( string pakPath, string title ) : SceneLoader<VotvMount>
 	}
 
 	/// <summary>
-	/// VotV water volumes as s&box water: a "water" tagged trigger box (the player controller swims in those) with a
-	/// WaterVolume for buoyancy and drag. VotV draws the surfaces itself (river ribbon, lake planes), so no WaterBody.
+	/// VotV water volumes as s&box water: a "water" tagged trigger box (the player controller swims in those); the root's
+	/// VotvBuoyancy floats bodies in them (VotV's per-material rule for props, s&box's WaterVolume buoyancy for the rest).
+	/// VotV draws the surfaces itself (river ribbon, lake planes), so no WaterBody.
 	/// </summary>
 	static void BuildWater( WorldData world )
 	{
@@ -296,11 +302,8 @@ class VotvMap( string pakPath, string title ) : SceneLoader<VotvMount>
 			box.Scale = new Vector3( w.Extent[0], w.Extent[1], w.Extent[2] ) * 2 * UnrealSpace.Scale;
 			box.IsTrigger = true;
 			box.Static = true;
-			// The legacy water component is what still gives a plain trigger buoyancy without drawing a second surface
-#pragma warning disable CS0618
-			go.AddComponent<WaterVolume>();
-#pragma warning restore CS0618
 		}
+		root.AddComponent<VotvBuoyancy>();
 	}
 
 	/// <summary>
@@ -694,6 +697,8 @@ class VotvMap( string pakPath, string title ) : SceneLoader<VotvMount>
 			if ( merged.Contains( placement ) ) continue;
 			// VotV's sky dome (newwsky) is a huge collidable sphere; s&box's own sky replaces it
 			if ( placement.Owner?.Contains( "sky", StringComparison.OrdinalIgnoreCase ) == true ) continue;
+			// A pot's dirt / soil layer is drawn by its VotvFarmPot, on the pot, so it moves with it and follows the dirt level.
+			if ( placement.Component is "dirt" or "soil" && PotSoil( placement.OwnerClass ) ) continue;
 
 			var model = LoadModel( placement.Mesh );
 			if ( model is null || model.IsError ) continue;
@@ -797,6 +802,10 @@ class VotvMap( string pakPath, string title ) : SceneLoader<VotvMount>
 					&& wiredDevices.Add( devOwner ) )
 				{
 					AttachWorldDevice( go, devCls );
+					if ( go.GetComponent<VotvFarmPot>() is { NeedsDirt: true } emptyPot && world.Props.TryGetValue( devOwner, out var potProp ) )
+						emptyPot.DirtLevel = potProp.DirtLevel;
+					if ( go.GetComponent<VotvSafe>() is { } safe && world.Props.TryGetValue( devOwner, out var safeProp ) )
+						(safe.Locked, safe.Password, safe.Objects) = (safeProp.Locked, safeProp.Password, safeProp.Objects);
 				}
 				if ( station != null && placement.Visible && offset == Vector3.Zero )
 				{
@@ -822,7 +831,8 @@ class VotvMap( string pakPath, string title ) : SceneLoader<VotvMount>
 				if ( (vehicle is null ? placement.Collision : chassis) && model.Physics is not null )
 				{
 					var falls = FallsAfterBreak( world, t );
-					var loose = vehicle is null && station is null && (falls || VotvMannequin.IsStandingProp( placement.OwnerClass ) || !pinned.Contains( placement )) && IsLooseProp( placement, model, transform );
+					// A drive is a prop_drive like any other (VotvDriveSlot takes it in by touch); the other stations are desk parts.
+					var loose = vehicle is null && (station is null or "Drive") && (falls || VotvMannequin.IsStandingProp( placement.OwnerClass ) || !pinned.Contains( placement )) && IsLooseProp( placement, model, transform );
 					var collider = go.AddComponent<ModelCollider>();
 					collider.Model = model;
 					// Door leaves are keyframed: they slide with their object and push players
@@ -880,56 +890,91 @@ class VotvMap( string pakPath, string title ) : SceneLoader<VotvMount>
 		}
 	}
 
-	static void AttachWorldDevice( GameObject go, string cls )
+	/// <summary>
+	/// The per-class component of a placed actor (<paramref name="spawned"/> false, from the map pass) or of a bought / dropped copy
+	/// (<see cref="VotvPropCatalog.AttachDevice"/>). A spawned prop is already a Takeover network object, so it is never made
+	/// Fixed here; the cases marked <c>when spawned</c> are classes the map wires through another pass or not at all.
+	/// </summary>
+	internal static void AttachWorldDevice( GameObject go, string cls, bool spawned = false )
 	{
 		switch ( cls )
 		{
+			// A bought or dropped prop_drive (and its _ae / _explosive / _unbreakable kin) carries its own recording, as a placed one does.
+			case not null when spawned && cls.StartsWith( "prop_drive_", StringComparison.OrdinalIgnoreCase ):
+				go.AddComponent<VotvComputer>().Station = "Drive";
+				break;
+			// BuildToggles (placed radios): switch with use, looped radionoise, off to start.
+			case not null when spawned && cls.StartsWith( "prop_radio", StringComparison.OrdinalIgnoreCase ):
+				var radio = go.AddComponent<VotvToggleProp>();
+				radio.Title = "Radio";
+				RadioToggle( radio );
+				break;
+			// BuildMachines' BuildMicrowave needs the placed actor's parts; a spawned one copies them from a placed microwave.
+			case "prop_microwave_C" when spawned:
+				BuildBoughtMicrowave( go );
+				break;
+			// Dirt-filled pots, plantable. Blueprint soil mesh: fpot_0 dirt compostLayer_5 x(.85,.85,.858); fpot_1 soil compostLayer_1 z 6 x.555.
+			case "prop_farmPot_C" or "prop_farmPot_flat_C" or "prop_farmPot_small_C":
+				Net( go, spawned );
+				var farmPot = go.AddComponent<VotvFarmPot>();
+				(farmPot.SoilLayer, farmPot.SoilHeight, farmPot.SoilScale) = cls switch
+				{
+					"prop_farmPot_flat_C" => (5, 0f, new Vector3( .85f, .85f, .858f )),
+					"prop_farmPot_small_C" => (1, 6f, new Vector3( .555f )),
+					_ => (0, 0f, Vector3.One)
+				};
+				break;
 			case "prop_workbench_C" or "prop_workbench_portable_C" or "prop_workbench_cuttingboard_C":
 				go.AddComponent<VotvWorkbench>();
 				break;
 			case "kitchen_C":
-				Networked( go );
+				Net( go, spawned );
 				go.AddComponent<VotvKitchen>();
 				break;
 			case "prop_vending_C" or "prop_vending_soda_C" or "prop_coffeevending_C":
-				Networked( go );
+				Net( go, spawned );
 				var vend = go.AddComponent<VotvVending>();
 				vend.Kind = cls.Contains( "coffee", StringComparison.OrdinalIgnoreCase ) ? "coffee"
 					: cls.Contains( "soda", StringComparison.OrdinalIgnoreCase ) ? "soda" : "snack";
 				break;
 			case "prop_shower_C":
-				Networked( go );
+				Net( go, spawned );
 				var shower = go.AddComponent<VotvFixture>();
 				(shower.Shower, shower.Sound, shower.SoundPosition, shower.Volume, shower.Pitch) =
 					(true, "/Game/audio/effects/waterRiverLoop", go.WorldPosition, 0.25f, 1.85f);
 				break;
 			case "atm_C":
-				Networked( go );
+				Net( go, spawned );
 				go.AddComponent<VotvAtm>();
 				break;
 			case "prop_safe_C" or "prop_safe_maid_C":
-				Networked( go );
+				Net( go, spawned );
 				go.AddComponent<VotvSafe>();
 				break;
 			case "bunkerHatch_C":
-				Networked( go );
+				Net( go, spawned );
 				go.AddComponent<VotvBunkerHatch>();
 				break;
 			case "telescope_C":
 				go.AddComponent<VotvTelescope>();
 				break;
+			// Empty pots take dirt, not seeds. Blueprint defaults: replacePotWith, addDirt, dirtCollide (z, radius cm), dirt mesh scale.
 			case "prop_emptyFillablePot_C" or "prop_emptyFillablePot_small_C":
-				Networked( go );
-				go.AddComponent<VotvFarmPot>();
+				Net( go, spawned );
+				var emptyPot = go.AddComponent<VotvFarmPot>();
+				(emptyPot.FilledId, emptyPot.AddDirt, emptyPot.DirtCollide, emptyPot.SoilScale) = cls == "prop_emptyFillablePot_C"
+					? ("fpot_0", 3, new Vector2( 25, 15 ), new Vector3( .85f, .85f, .858f ))
+					: ("fpot_1", 5, new Vector2( 10, 8 ), new Vector3( .45f, .45f, .318f ));
 				break;
 			case "prop_bombBarrel_C" or "prop_pipebomb_C" or "prop_pipebomb_sticky_C" or "prop_grenade_C" or "prop_landmine_C":
-				Networked( go );
+				Net( go, spawned );
 				go.AddComponent<VotvExplosive>();
 				break;
-			case "prop_garbageContainer_C" or "prop_garbageBin_blue_C" or "prop_garbageBin_brown_C"
+			// The dumpster (prop_garbageContainer_C, a prop_openContainer_C) gets nothing: what lands in it just lies in it.
+			case "prop_garbageBin_C" or "prop_garbageBin_blue_C" or "prop_garbageBin_brown_C"
 				or "prop_garbageBin_green_C" or "prop_garbageBin_yellow_C" or "prop_garbageBin_black_C":
-				go.NetworkMode = NetworkMode.Object;
-				go.AddComponent<VotvDumpster>();
+				if ( !spawned ) go.NetworkMode = NetworkMode.Object;
+				go.AddComponent<VotvGarbageBin>();
 				break;
 			case "alarmLamp_C":
 				go.AddComponent<VotvAlarmLamp>();
@@ -996,7 +1041,7 @@ class VotvMap( string pakPath, string title ) : SceneLoader<VotvMount>
 	/// after the Y mirror of <see cref="ToTransform"/> that is s&box +X / +Y, and TextRenderer faces -X reading along -Y,
 	/// so the sign turns 180° about its up axis. XScale/YScale stretch the text's width (local Y) and height (local Z).
 	/// </summary>
-	static void BuildTexts( WorldData world )
+	void BuildTexts( WorldData world )
 	{
 		if ( world.Texts.Count == 0 ) return;
 		var root = new GameObject( true, "Text signs" );
@@ -1008,6 +1053,7 @@ class VotvMap( string pakPath, string title ) : SceneLoader<VotvMount>
 			go.WorldPosition = transform.Position;
 			go.WorldRotation = transform.Rotation * Rotation.FromYaw( 180 );
 			go.WorldScale = new Vector3( 1, MathF.Abs( transform.Scale.y ) * t.XScale, MathF.Abs( transform.Scale.z ) * t.YScale );
+			_components.TryAdd( $"{t.Owner}|{t.Component}", go );
 			var sign = go.AddComponent<VotvTextSign>( false );
 			sign.Text = t.Text;
 			sign.Color = new Color( t.Color[0], t.Color[1], t.Color[2], t.Color.Length > 3 ? t.Color[3] : 1 );
@@ -1105,8 +1151,18 @@ class VotvMap( string pakPath, string title ) : SceneLoader<VotvMount>
 				lamp.Targets = holders.GetValueOrDefault( owner ) ?? new();
 		}
 		foreach ( var prop in world.Props.Values.Where( p => p.Class.StartsWith( "prop_radio", StringComparison.OrdinalIgnoreCase ) ) )
-			if ( Add( prop.Name, "Radio" ) is { } radio ) (radio.LoopSound, radio.On) = ("/Game/audio/effects/radionoise", false);
+			if ( Add( prop.Name, "Radio" ) is { } radio ) RadioToggle( radio );
 	}
+
+	static void RadioToggle( VotvToggleProp radio ) => (radio.LoopSound, radio.On) = ("/Game/audio/effects/radionoise", false);
+
+	static void Net( GameObject go, bool spawned )
+	{
+		if ( !spawned ) Networked( go );
+	}
+
+	/// <summary>Pot classes whose dirt / soil mesh component <see cref="VotvFarmPot"/> draws.</summary>
+	static bool PotSoil( string cls ) => cls is "prop_emptyFillablePot_C" or "prop_emptyFillablePot_small_C" or "prop_farmPot_flat_C" or "prop_farmPot_small_C";
 
 	/// <summary>
 	/// prop_swinger_C parts as <see cref="VotvHingeProp"/>s (docs/swinger-doors.md): pivot @axisLocation, swinging about the
@@ -1114,18 +1170,34 @@ class VotvMap( string pakPath, string title ) : SceneLoader<VotvMount>
 	/// </summary>
 	void BuildHinges( WorldData world )
 	{
+		// A swinger is a child actor of the prop it hangs on (prop_garbageBin's cap ChildActorComponent on its StaticMesh).
+		var roots = world.Meshes.Where( m => m.Owner != null && m.Root != null && m.Root != m.Owner )
+			.GroupBy( m => m.Owner ).ToDictionary( g => g.Key, g => g.First().Root );
 		foreach ( var prop in world.Props.Values.Where( p => p.HingeAxis is not null ) )
 		{
 			var go = OwnerObject( prop.Name );
 			if ( go is null || go.Components.Get<Rigidbody>( FindMode.EverythingInSelfAndAncestors ) is not null ) continue;
 			foreach ( var collider in go.Components.GetAll<Collider>() ) collider.Static = false; // keyframed, pushes players
-			if ( go.NetworkMode != NetworkMode.Object ) Networked( go );
+			// On a loose prop (the wheelie bins) it rides that body instead of hanging where the prop was placed. Colliders
+			// only look for a parent Rigidbody when enabled, so re-enable them to join it; the prop's network object syncs it.
+			if ( roots.TryGetValue( prop.Name, out var root ) && OwnerObject( root )?.GetComponent<Rigidbody>() is { } body )
+			{
+				go.SetParent( body.GameObject, true );
+				foreach ( var collider in go.Components.GetAll<Collider>() )
+				{
+					collider.Enabled = false;
+					collider.Enabled = true;
+				}
+			}
+			else if ( go.NetworkMode != NetworkMode.Object ) Networked( go );
 			var hinge = go.AddComponent<VotvHingeProp>();
 			var l = prop.HingeLocation;
 			hinge.Pivot = new Vector3( l[0], -l[1], l[2] ) * UnrealSpace.Scale;
 			(hinge.Axis, hinge.ClosedAngle, hinge.OpenAngle) = (HingeAxis( prop.HingeAxis ), prop.HingeClosed, prop.HingeOpen);
 			(hinge.OpenSound, hinge.CloseSound) = (prop.HingeOpenSound, prop.HingeCloseSound);
 			hinge.Title = VotvPropCatalog.Resolve( prop.PropId )?.DisplayName is { Length: > 0 } title && title != prop.PropId ? title : "Door";
+			// prop_safeDoor_C.ReceiveBeginPlay @119-@214: safe = GetParentActor()
+			if ( root is not null ) hinge.Safe = OwnerObject( root )?.GetComponent<VotvSafe>();
 		}
 	}
 
@@ -1174,6 +1246,27 @@ class VotvMap( string pakPath, string title ) : SceneLoader<VotvMount>
 				}
 			}
 			catch ( Exception ex ) { Log.Warning( $"{PakPath}: machine {group.Key}: {ex.Message}" ); }
+		}
+	}
+
+	/// <summary>
+	/// antibreatherSPawner_C (untitled_1: antibreatherSPawner_2) as a networked <see cref="VotvAntibreatherDen"/>. Its blockRock and
+	/// blockRock1 (exports #39121/#39122) are single placed meshes built above, never merged into a static cell (see CellPlan.Mergeable).
+	/// </summary>
+	void BuildDens( WorldData world )
+	{
+		foreach ( var owner in world.Meshes.Where( m => m.OwnerClass == "antibreatherSPawner_C" ).Select( m => m.Owner ).Distinct() )
+		{
+			// renderCheck_spawn (an invisible sphere) sits at the actor root with no relative transform.
+			if ( _components.GetValueOrDefault( $"{owner}|renderCheck_spawn" ) is not { } at ) continue;
+			var go = new GameObject( true, $"{owner} den" ) { WorldTransform = at.WorldTransform.WithScale( 1 ) };
+			Networked( go );
+			var den = go.AddComponent<VotvAntibreatherDen>();
+			den.Rock = _components.GetValueOrDefault( $"{owner}|blockRock" );
+			den.Nest = _components.GetValueOrDefault( $"{owner}|blockRock1" );
+			// shortcut: untitled_1's caveEntryCheck/musicTrigger world centres (probe near), read the sphere components if another den appears.
+			den.EntryCenter = new Vector3( -65600, 56826, 8248 ) * UnrealSpace.Scale;
+			den.MusicCenter = new Vector3( -65450, 60031, 9147 ) * UnrealSpace.Scale;
 		}
 	}
 
@@ -1413,9 +1506,9 @@ class VotvMap( string pakPath, string title ) : SceneLoader<VotvMount>
 		if ( body.NetworkMode != NetworkMode.Object ) Networked( body );
 		var rigidbody = body.GetComponent<Rigidbody>();
 		var moves = rigidbody is not null;
-		// list_props microwave2_0 is heavy_ False, so VotV carries it in the hand; its hulls' mass (capped 35) × massMultiply 2
-		// would cross VotvInventory.HeavyMass and make it a floor drag.
-		// shortcut: a fixed 15 kg (30 kg VotV mass) rather than the cooked mass × MassScale 10; revisit if IsHeavy ever honours heavy_ False.
+		// list_props microwave2_0 is heavy_ False, so VotV carries it (VotvInventory.IsHeavy reads only heavy_); its hulls' mass
+		// (capped 35) × massMultiply 2 would make the carry crawl.
+		// shortcut: a fixed 15 kg (30 kg VotV mass) rather than the cooked mass × MassScale 10; use the real mass if the carry feels off.
 		if ( moves ) rigidbody.MassOverride = 15;
 		var microwave = body.AddComponent<VotvMicrowave>();
 		microwave.Door = SwingerDoor( body.Parent, world, doorOwner, part( doorOwner, "StaticMesh" ), body, "Microwave door",
@@ -1434,6 +1527,64 @@ class VotvMap( string pakPath, string title ) : SceneLoader<VotvMount>
 			plate.SetParent( body, true );
 			microwave.Plate = plate;
 		}
+	}
+
+	/// <summary>The placed microwave a bought one copies its parts from (the Blueprint's component data only exists in map data).</summary>
+	static VotvMicrowave MicrowaveTemplate( GameObject except )
+		=> except.Scene.GetAllComponents<VotvMicrowave>().FirstOrDefault( m => !m.Bought && m.Door.IsValid() && m.GameObject != except );
+
+	/// <summary>
+	/// <see cref="BuildMicrowave"/> for a bought copy (before it is network-spawned): the same mass, use box, light and plate, copied
+	/// from a placed microwave. Its door hangs on the host once the body is spawned (<see cref="HangBoughtDoor"/>). Without a placed
+	/// microwave in the scene (another map) the copy stays a plain prop.
+	/// shortcut: parts come from the first placed microwave, so a map with none gives a dead bought one; read the class's CDO if that matters.
+	/// </summary>
+	static void BuildBoughtMicrowave( GameObject body )
+	{
+		if ( MicrowaveTemplate( body ) is not { } source ) return;
+		var rigidbody = body.GetComponent<Rigidbody>();
+		var moves = rigidbody is not null;
+		if ( moves ) rigidbody.MassOverride = 15;
+		var microwave = body.AddComponent<VotvMicrowave>();
+		(microwave.Bought, microwave.Box, microwave.BoxExtents) = (true, source.Box, source.BoxExtents);
+		if ( source.GameObject.Components.Get<VotvActivationPoint>( FindMode.EverythingInDescendants ) is { } point
+			&& point.GetComponent<BoxCollider>() is { } size )
+		{
+			var use = new GameObject( body, true, point.GameObject.Name ) { LocalTransform = point.GameObject.LocalTransform };
+			ActivationPoint( use, point.PointName, point.Label, size.Scale, size.Center, moves );
+		}
+		if ( source.Light.IsValid() )
+		{
+			var l = source.Light;
+			var go = new GameObject( body, false, l.GameObject.Name ) { LocalTransform = l.GameObject.LocalTransform };
+			var light = go.AddComponent<PointLight>();
+			(light.LightColor, light.Radius, light.Attenuation, light.Shadows) = (l.LightColor, l.Radius, l.Attenuation, false);
+			microwave.Light = light;
+		}
+		if ( source.Plate.IsValid() && source.Plate.GetComponent<ModelRenderer>()?.Model is { IsError: false } model )
+		{
+			var plate = new GameObject( body, true, source.Plate.Name ) { LocalTransform = source.Plate.LocalTransform };
+			plate.AddComponent<ModelRenderer>().Model = model;
+			if ( source.Plate.GetComponent<ModelCollider>() is { } hull ) plate.AddComponent<ModelCollider>().Model = hull.Model;
+			foreach ( var collider in plate.Components.GetAll<Collider>() ) collider.Static = false;
+			microwave.Plate = plate;
+		}
+	}
+
+	/// <summary>
+	/// Host: the door of a bought microwave, hung as <see cref="SwingerDoor"/> hangs a placed one (same model, pivot, swing, sounds
+	/// and latch, from the placed microwave), then network-spawned. After the body's own spawn, so the joint's frame exists on clients.
+	/// </summary>
+	internal static VotvHingeDoor HangBoughtDoor( GameObject body )
+	{
+		if ( MicrowaveTemplate( body ) is not { } source || source.Door is not { } from
+			|| from.GetComponent<ModelRenderer>()?.Model is not { IsError: false } model || from.GetComponent<HingeJoint>() is not { } joint ) return null;
+		var door = new GameObject( true, from.GameObject.Name ) { WorldTransform = body.WorldTransform.ToWorld( from.ClosedLocal ) };
+		door.AddComponent<ModelRenderer>().Model = model;
+		var pivot = door.WorldTransform.WithScale( 1 ).PointToWorld( joint.LocalFrame1.Position );
+		var hinge = HingeDoor( body.Parent ?? body.Scene, door, body, pivot, from.OpenAngle, from.Title, from.OpenSound, from.CloseSound, from.Lockable );
+		if ( hinge is not null && Networking.IsActive ) door.NetworkSpawn();
+		return hinge;
 	}
 
 	/// <summary>sink_C / toilet_C: the "Cube" mesh is the use target; its AudioComponent (Audio / yoilet) is the sound.</summary>
@@ -1608,7 +1759,7 @@ class VotvMap( string pakPath, string title ) : SceneLoader<VotvMount>
 		foreach ( var k in world.Keypads )
 		{
 			var door = _doors.FirstOrDefault( d => d.Key == k.DoorKey );
-			if ( door is null ) continue;
+			if ( door is null || _kismet.ContainsKey( k.Name ) ) continue; // a translated passwordLock_C is its own VotvBlueprintActor (BuildBlueprints)
 			var meshPart = _parts.TryGetValue( k.Name, out var kparts ) ? kparts.FirstOrDefault().Go : null;
 			var go = new GameObject( root, true, k.Name );
 			go.WorldTransform = meshPart.IsValid() ? meshPart.WorldTransform : ToTransform( k.Transform );
@@ -1624,7 +1775,8 @@ class VotvMap( string pakPath, string title ) : SceneLoader<VotvMount>
 		foreach ( var c in world.Controls.Where( c => c.Class == "lightswitch_C" ) )
 		{
 			var lights = c.Targets.SelectMany( t => holders.TryGetValue( t, out var list ) ? list : new() ).ToList();
-			if ( lights.Count == 0 ) continue; // switches of rooms whose lights we don't build
+			var translated = _kismet.ContainsKey( c.Name );
+			if ( lights.Count == 0 && !translated ) continue; // switches of rooms whose lights we don't build
 			var plate = _parts.TryGetValue( c.Name, out var parts ) ? parts.FirstOrDefault( p => p.Component == "Cube" ).Go : null;
 			var go = plate ?? new GameObject( root, true, c.Name ) { WorldPosition = ToTransform( c.Transform ).Position };
 			Networked( go );
@@ -1634,6 +1786,7 @@ class VotvMap( string pakPath, string title ) : SceneLoader<VotvMount>
 				var bounds = plate?.GetComponent<ModelRenderer>()?.Model?.Bounds ?? BBox.FromPositionAndSize( Vector3.Zero, 4 );
 				(box.Center, box.Scale, box.Static) = (bounds.Center, Vector3.Max( bounds.Size, Vector3.One * 2 ), true);
 			}
+			if ( translated ) { _owners[c.Name] = go; continue; } // BuildBlueprints puts its VotvBlueprintActor on this pressable plate instead
 			var lightSwitch = go.AddComponent<VotvLightSwitch>();
 			lightSwitch.Lights = lights;
 			lightSwitch.Plate = plate;
@@ -1696,6 +1849,84 @@ class VotvMap( string pakPath, string title ) : SceneLoader<VotvMount>
 		}
 	}
 
+	/// <summary>Placed actors that run their own Blueprint in the Kismet VM (preflight passed), by actor name.</summary>
+	Dictionary<string, BpClass> _kismet = new();
+
+	/// <summary>
+	/// A <see cref="VotvBlueprintActor"/> per translated actor, on its main built object (a switch's plate, a lamp's mesh),
+	/// its <see cref="VotvDoor"/> object (a door, which becomes a facade), or a new object at the actor for one with nothing
+	/// built (a light root, a trigger). Its SCS component variables bind to objects: meshes by "actor|component", light
+	/// components to the actor's switched light holder, and from the map's component data (WorldData.Part) shapes (a solid
+	/// box when the shape blocks players and binds no overlap; overlap-bound ones are host sensors), audio components, and
+	/// on an actor's own object every other scene component as a pivot, with the parts re-hung as Unreal attaches them so
+	/// a relative move (door leaf roots) carries its children.
+	/// </summary>
+	void BuildBlueprints( WorldData world, Dictionary<string, List<GameObject>> holders )
+	{
+		GameObject root = null;
+		static bool Under( GameObject a, GameObject b ) { for ( var x = a; x is not null; x = x.Parent ) if ( x == b ) return true; return false; }
+		foreach ( var b in world.Blueprints )
+		{
+			if ( !_kismet.TryGetValue( b.Name, out var cls ) ) continue;
+			var door = _doors.FirstOrDefault( d => d.IsValid() && string.Equals( d.GameObject.Name, b.Name, StringComparison.OrdinalIgnoreCase ) );
+			var go = door?.GameObject ?? OwnerObject( b.Name );
+			var own = door is not null; // the actor's own object: parts may hang under pivots without moving the object a press or light lives on
+			if ( go is null )
+			{
+				root ??= new GameObject( true, "Blueprints" );
+				go = new GameObject( root, true, b.Name ) { WorldTransform = ToTransform( b.Transform ) };
+				own = true;
+			}
+			if ( go.NetworkMode != NetworkMode.Object ) Networked( go );
+			var actor = go.AddComponent<VotvBlueprintActor>();
+			(actor.ClassPath, actor.ActorName, actor.MapPath, actor.Export) = (b.ClassPath, b.Name, PakPath, b.Export);
+			var m = b.Transform;
+			actor.ActorMatrix = new() { m.M00, m.M01, m.M02, m.M10, m.M11, m.M12, m.M20, m.M21, m.M22, m.TX, m.TY, m.TZ };
+			if ( door is not null ) door.Translated = true;
+			foreach ( var p in b.Parts ) // every scene component's placed world matrix: the pose of one that binds no object
+			{
+				actor.PartVars.Add( p.Var );
+				actor.PartWorld.AddRange( new[] { p.World.M00, p.World.M01, p.World.M02, p.World.M10, p.World.M11, p.World.M12, p.World.M20, p.World.M21, p.World.M22, p.World.TX, p.World.TY, p.World.TZ } );
+			}
+			var parts = b.Parts.GroupBy( p => p.Var, StringComparer.OrdinalIgnoreCase ).ToDictionary( g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase );
+			var sensors = cls.Chain().SelectMany( c => c.Bindings ).Select( x => x.Component ).ToHashSet( StringComparer.OrdinalIgnoreCase );
+			var light = holders.GetValueOrDefault( b.Name )?.FirstOrDefault();
+			var objects = new Dictionary<string, GameObject>( StringComparer.OrdinalIgnoreCase );
+			foreach ( var (v, type) in cls.Chain().SelectMany( c => c.Components ) )
+			{
+				// shortcut: world.Lights has no component name, so every light variable binds the actor's first holder; record names in ReadLight when an actor has two
+				if ( v is null || objects.ContainsKey( v ) ) continue;
+				var part = parts.GetValueOrDefault( v );
+				if ( type?.EndsWith( "LightComponent" ) == true && light is not null )
+				{
+					actor.Bind( v, light, world.Lights.First( l => string.Equals( l.Owner, b.Name, StringComparison.OrdinalIgnoreCase ) ).Authored, part );
+					continue;
+				}
+				var obj = _components.GetValueOrDefault( $"{b.Name}|{v}" );
+				if ( obj is null && part is not null && (part.Extent is not null || part.Sound is not null || own) )
+				{
+					obj = new GameObject( go, true, v ) { WorldTransform = ToTransform( part.World ) };
+					// on the actor's own object only: a part-hosted actor (a switch plate, a lamp) keeps the colliders it was built with
+					if ( own && part.Extent is { } e && part.Blocks && !sensors.Contains( v ) )
+					{
+						// shortcut: spheres and capsules block as their bounding box; no translated blocking shape is round on untitled_1
+						var box = obj.AddComponent<BoxCollider>();
+						(box.Scale, box.Static) = (new Vector3( e[0], e[1], e[2] ) * 2 * UnrealSpace.Scale, true);
+						if ( door is not null ) obj.AddComponent<VotvDoorLeaf>(); // a shut door's blocking box is what a press hits
+					}
+				}
+				if ( obj is null ) continue;
+				objects[v] = obj;
+				actor.Bind( v, obj, 0, part );
+			}
+			if ( own )
+				foreach ( var (v, obj) in objects )
+					if ( obj != go && parts.GetValueOrDefault( v )?.Parent is { } parent && objects.GetValueOrDefault( parent ) is { } pivot && pivot != obj && !Under( pivot, obj ) )
+						obj.SetParent( pivot, true );
+			actor.RecordRest();
+		}
+	}
+
 	static void Networked( GameObject go )
 	{
 		go.NetworkMode = NetworkMode.Object;
@@ -1720,7 +1951,10 @@ class VotvMap( string pakPath, string title ) : SceneLoader<VotvMount>
 		// Nailed planks, screwed vents and the basement secret wall come off with tools (pinned ones only).
 		if ( !loose ) VotvBreakable.Pinned( go, prop.Class, prop.PropId );
 		var kind = KindOf( prop );
-		if ( kind == VotvItemKind.Generic && !loose && !VotvMannequin.IsStandingProp( prop.Class ) ) return;
+		// prop_C.init leaves a @frozen or wall-stuck prop without physics until the player takes it (playerGrabbed_pre wakes
+		// it): no body here, but grab (VotvInventory.MakeDynamic), hand and stash work as on a loose one (ActorRules.PropRules).
+		var takeable = loose || (prop.Frozen && !prop.Static);
+		if ( kind == VotvItemKind.Generic && !takeable && !VotvMannequin.IsStandingProp( prop.Class ) ) return;
 		var meta = go.AddComponent<VotvPropMeta>();
 		meta.ActorName = prop.Name;
 		meta.ActorClass = prop.Class;
@@ -1729,7 +1963,9 @@ class VotvMap( string pakPath, string title ) : SceneLoader<VotvMount>
 		meta.DisplayName = DisplayName( prop.Class );
 		meta.Kind = kind;
 		meta.ModelPath = Host.MountUrl( placement.Mesh, ".vmdl" );
-		meta.CanCollect = prop.CanCollect && loose;
+		// Whether it may be taken at all. init swaps propData for the list_props row, so a row's own flags decide hand and stash
+		// (VotvInventory.CanHold / CanCollect); the placed propData.canCollect only counts for a prop without a row.
+		meta.CanCollect = takeable && (prop.CanCollect || VotvPropCatalog.Catalog?.Props.ContainsKey( prop.PropId ?? "" ) == true);
 		var size = model.Bounds.Size / UnrealSpace.Scale;
 		meta.Weight = placement.MassKg > 0 ? MathF.Min( placement.MassKg, VotvModel.MaxPropMass )
 			: MathF.Min( VotvModel.MaxPropMass, MathF.Max( 0.1f, MathF.Pow( size.x * size.y * size.z * 0.75f * 0.001f, 0.75f ) ) );
@@ -1768,7 +2004,11 @@ class VotvMap( string pakPath, string title ) : SceneLoader<VotvMount>
 		if ( id is "reel_0" or "reel_1" || Has( "prop_reel_", "logtape", "tape_reel" ) ) return VotvItemKind.LogTape;
 		if ( id.StartsWith( "cam_h_" ) || id == "cam_s" || Has( "prop_camera" ) ) return VotvItemKind.SecurityCamera;
 		if ( prop.Text is not null || Has( "notebook", "paper", "clipbook", "cookingbook", "blueprint" ) ) return VotvItemKind.Paper;
-		if ( prop.Loot is not null || Has( "container", "briefcase", "toolbox", "suitcase", "prop_safe_c" ) ) return VotvItemKind.Container;
+		// prop_garbageBin_*_C derive prop_container_C (storage); prop_garbageContainer_C and prop_openContainer_* derive
+		// prop_openContainer_C, which only holds what physically lies in its Box (no propInventory).
+		// Not prop_safe_C: it holds nothing, opened() spawns @objects (VotvSafe).
+		if ( prop.Loot is not null || (Has( "container", "briefcase", "toolbox", "suitcase" ) || c.StartsWith( "prop_garbagebin_" ))
+			&& !Has( "prop_opencontainer", "prop_garbagecontainer" ) ) return VotvItemKind.Container;
 		if ( Has( "shovel" ) ) return VotvItemKind.Shovel;
 		if ( Has( "hook" ) ) return VotvItemKind.Hook;
 		if ( Has( "rope", "string" ) ) return VotvItemKind.String;
@@ -1839,6 +2079,8 @@ class VotvMap( string pakPath, string title ) : SceneLoader<VotvMount>
 				};
 				if ( !group.Key.Shadow ) set.CastShadows = false;
 			}
+			// VotvCellModel returns null unless a colliding placement's model has physics; loading those logs a 'File not found' per cell
+			if ( !items.Any( i => i.Placement.Collision && load( i.Placement.Mesh ) is { IsError: false, Physics: not null } ) ) continue;
 			var collision = Model.Load( $"{Path}/cells/{x}_{y}.vmdl" );
 			if ( collision is null || collision.IsError || collision.Physics is null ) continue;
 			var collider = cell.AddComponent<ModelCollider>();
@@ -1865,7 +2107,7 @@ class VotvMap( string pakPath, string title ) : SceneLoader<VotvMount>
 			var model = load( p.Mesh );
 			if ( model is null || model.IsError || model.Physics is null ) continue;
 			var t = ToTransform( p.Transforms[0] );
-			if ( Station( p ) is null && IsLooseProp( p, model, t ) ) guests.Add( (p, model.Bounds.Transform( t )) );
+			if ( (Station( p ) is null or "Drive") && IsLooseProp( p, model, t ) ) guests.Add( (p, model.Bounds.Transform( t )) );
 			foreach ( var part in model.Physics.Parts )
 				foreach ( var hull in part.Hulls )
 				{
@@ -2026,7 +2268,21 @@ static class VotvPropCatalog
 	internal static bool CastsShadow( string id ) => id is not null && Catalog?.Props.GetValueOrDefault( id ) is { Heavy: true };
 
 	/// <summary>The laptop store (list_store), or null without the game mounted.</summary>
-	public static VotvStore Store => Mount?.Pak is { } pak ? VotvStore.For( pak ) : null;
+	public static VotvStore Store
+	{
+		get
+		{
+			var store = Mount?.Pak is { } pak ? VotvStore.For( pak ) : null;
+			if ( store is not null && !storeLogged )
+			{
+				storeLogged = true;
+				if ( store.Hidden > 0 ) Sandbox.Internal.GlobalGameNamespace.Log.Info( $"VotV store: {store.Hidden} unported rows hidden (docs/store-parity.md)" );
+			}
+			return store;
+		}
+	}
+
+	static bool storeLogged;
 
 	public static void Register() => VotvShared.ResolvePropId ??= Resolve;
 
@@ -2110,11 +2366,22 @@ static class VotvPropCatalog
 		var meta = go.AddComponent<VotvPropMeta>();
 		var p = Catalog.Props[id];
 		(meta.ActorName, meta.ActorClass, meta.DisplayName, meta.Kind, meta.ModelPath, meta.Weight, meta.CanCollect, meta.PropId) =
-			(id, p.Class ?? "prop_C", info.DisplayName, info.Kind, info.ModelUrl, info.Weight, info.CanCollect, id);
+			(id, p.Class ?? "prop_C", info.DisplayName, info.Kind, info.ModelUrl, info.Weight, true, id); // the row decides hand and stash
 		if ( VotvCatalog.ModuleOf( id ) is > 0 and var module ) (meta.Kind, meta.ModuleId) = (VotvItemKind.Module, module);
 		AttachKind( go, meta.Kind, id, p.Class );
+		AttachDevice( go, id );
 		AddBreakable( go, id );
 		return go;
+	}
+
+	/// <summary>
+	/// The one seam for runtime-spawned copies of a list_props row (<see cref="Build"/> and <c>VotvInventory.Spawn</c>, so store
+	/// orders, drone drops, admin spawns and loot): the per-class component the map pass gives a placed actor of the same Blueprint
+	/// (<see cref="VotvMap.AttachWorldDevice"/>). Call it before the object is network-spawned; it never changes the network mode.
+	/// </summary>
+	public static void AttachDevice( GameObject go, string id )
+	{
+		if ( go.IsValid() && id is not null && Catalog?.Props.GetValueOrDefault( id ) is { Class: { } cls } ) VotvMap.AttachWorldDevice( go, cls, spawned: true );
 	}
 
 	static readonly string[] FloppyTiers = { "red", "green", "yellow", "data", "zip", "blue", "orange" };

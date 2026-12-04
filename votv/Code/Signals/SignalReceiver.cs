@@ -444,8 +444,8 @@ public sealed partial class SignalReceiver
 		var speed = 150 * Upg( "cursorspeed", 2, 4 ) * (coordTarget == 3 ? 2 : 1);
 		cursorVelocity += (cursorInput * speed - cursorVelocity) * Math.Clamp( dt * Upg( "drift", .4f, 4 ), 0, 1 );
 		if ( cursorVelocity.LengthSquared() < .01f ) return;
-		var at = (coordTarget == 3 ? view : vertices[coordTarget]) + cursorVelocity * dt;
-		view = new( Math.Clamp( at.X, 0, SkyWidth ), Math.Clamp( at.Y, 0, SkyHeight ) );
+		// VotV's setCoordinateLocation/normCoords have no clamp (ui_coordinates dump), so the cursor may leave 0..Sky size.
+		view = (coordTarget == 3 ? view : vertices[coordTarget]) + cursorVelocity * dt;
 		if ( coordTarget < 3 ) vertices[coordTarget] = view;
 	}
 

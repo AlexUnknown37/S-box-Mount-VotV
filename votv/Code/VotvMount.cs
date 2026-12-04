@@ -44,7 +44,11 @@ public partial class VotvMount : BaseGameMount
 		{
 			var stream = OpenTrustedPak();
 			if ( stream is null && FileSystem.Mounted.FileExists( LinkedPak ) ) stream = FileSystem.Mounted.OpenRead( LinkedPak );
-			if ( stream is null ) return false;
+			if ( stream is null )
+			{
+				Log.Warning( missingHelp );
+				return false;
+			}
 
 			Pak = new UnrealPak( stream );
 			return true;
@@ -56,23 +60,29 @@ public partial class VotvMount : BaseGameMount
 		}
 	}
 
+	static bool installLogged;
+
+	/// <summary>What to tell the user when no pak was found; set by OpenTrustedPak, logged once by TryOpenPak.</summary>
+	static string missingHelp = "Run tools/link-votv.ps1 -Game <WindowsNoEditor folder> to link the pak.";
+
 	/// <summary>
 	/// The client DLL build (tools/build-mount) loads without the code whitelist, like Facepunch's own mounts, so it
-	/// reads the install path from config/mounts.json ("votv": { "Path": ".../WindowsNoEditor" }) and opens the pak
-	/// directly. The editor's whitelisted build can't, and uses the linked pak instead.
+	/// finds the install itself (VotvInstall.Find: env VOTV_PATH, mounts/votv/votv.path.txt, config/mounts.json,
+	/// running game, Steam, itch, drive scan) and opens the pak directly. The editor's whitelisted build can't, and
+	/// uses the linked pak instead.
 	/// </summary>
-	static Stream OpenTrustedPak()
+	Stream OpenTrustedPak()
 	{
 #if VOTV_TRUSTED
-		const string config = "config/mounts.json";
-		if ( !System.IO.File.Exists( config ) ) return null;
-		using var json = System.Text.Json.JsonDocument.Parse( System.IO.File.ReadAllText( config ) );
-		if ( !json.RootElement.TryGetProperty( "votv", out var entry ) || !entry.TryGetProperty( "Path", out var pathValue ) ) return null;
-
-		var pak = System.IO.Path.Combine( pathValue.GetString() ?? "", "VotV", "Content", "Paks", "VotV-WindowsNoEditor.pak" );
-		return System.IO.File.Exists( pak )
-			? new FileStream( pak, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 16, FileOptions.RandomAccess )
-			: null;
+		if ( VotvInstall.Find( out var tried ) is not var (root, source) )
+		{
+			missingHelp = $"Couldn't find the VotV install (sources tried: {tried}). Put the path of the folder that contains VotV\\Content\\Paks "
+				+ $"(the WindowsNoEditor folder) in {VotvInstall.PathFile()}, or set the VOTV_PATH environment variable.";
+			return null;
+		}
+		if ( !installLogged ) { installLogged = true; Log.Info( $"Voices of the Void install: {root} (from {source})" ); }
+		// Only this exact file is ever opened: LogicMods/*.pak and other mod paks (Gale / UE4SS) are never enumerated.
+		return new FileStream( System.IO.Path.Combine( root, "VotV", "Content", "Paks", "VotV-WindowsNoEditor.pak" ), FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 16, FileOptions.RandomAccess );
 #else
 		return null;
 #endif
@@ -218,7 +228,7 @@ public partial class VotvMount : BaseGameMount
 				exportClass = MainExportClass( header );
 				// The 17 MSPresets virtual textures have no regular mips to load and only show as broken entries
 				if ( exportClass == "Texture2D" && header.Names.Contains( "VirtualTextureStreaming" ) ) continue;
-				if ( exportClass is "Material" or "MaterialInstanceConstant" && IsNonSurface( header, nonSurface ) ) continue;
+				if ( exportClass is "Material" or "MaterialInstanceConstant" && !MaterialInfo.IsPlaceholderName( pakPath ) && IsNonSurface( header, nonSurface ) ) continue;
 			}
 			catch ( Exception )
 			{

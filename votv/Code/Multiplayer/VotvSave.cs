@@ -103,6 +103,8 @@ static partial class VotvSave
 		public int Day { get; set; }
 		public float TimeOfDay { get; set; } = 8f / 24f;
 		public int Points { get; set; }
+		/// <summary>saveSlot.dailyDelivery: the 06:00 supply drone already left today (old saves: false).</summary>
+		public bool DailyDelivered { get; set; }
 		public Dictionary<string, int> Upgrades { get; set; } = new();
 		public float ArirReputation { get; set; }
 		public List<string> FiredStoryEvents { get; set; } = new();
@@ -160,6 +162,7 @@ static partial class VotvSave
 		if ( VotvReceiver.Of( scene ) is { } recv && recv.Simulation is { } sim )
 		{
 			data.Points = sim.Points;
+			data.DailyDelivered = sim.DailyDelivered;
 			data.Upgrades = sim.ExportUpgrades();
 		}
 		if ( VotvEventDirector.Find( scene ) is { } dir )
@@ -256,6 +259,7 @@ static partial class VotvSave
 		if ( VotvReceiver.Of( scene ) is { Simulation: { } sim } recv )
 		{
 			sim.SetPoints( data.Points );
+			sim.DailyDelivered = data.DailyDelivered;
 			sim.ImportUpgrades( data.Upgrades );
 			recv.MarkDirty();
 		}

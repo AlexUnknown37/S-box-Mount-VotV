@@ -363,35 +363,15 @@ public sealed partial class VotvAtv : Component, IVotvActivatable, ICameraModifi
 	{
 		var at = WorldPosition + Vector3.Up * 24;
 		VotvAudio.PlayNetworked( "/Game/audio/effects/newatv_engineStop", at );
-		VotvAudio.PlayNetworked( "/Game/audio/effects/explosion", at, 1.1f, 1f, 3000 );
 		if ( _seat.IsValid() && _seat.GetOccupant() is { } rider && rider.IsValid() )
 		{
 			var ejectVel = Vector3.Up * 340 + (Vector3.Random.WithZ( 0 ).Normal * 220);
 			OnRiderEjected?.Invoke( rider, ejectVel, "The ATV exploded!" );
 		}
 		if ( _body.IsValid() ) _body.Velocity += Vector3.Up * 180 + Vector3.Random.WithZ( 0 ) * 120;
-		foreach ( var hit in Scene.FindInPhysics( new Sphere( at, 220 ) ) )
-		{
-			if ( hit.GetComponentInParent<Rigidbody>() is { } rb && rb != _body && rb.MotionEnabled )
-			{
-				var dir = (rb.WorldPosition - at);
-				var dist = MathF.Max( 20f, dir.Length );
-				rb.ApplyImpulse( (dir / dist + Vector3.Up * .5f) * (rb.Mass * 260f * (1f - dist / 240f)) );
-			}
-		}
-		var local = Scene.GetAllComponents<PlayerController>().FirstOrDefault( p => !p.IsProxy );
-		if ( local.IsValid() && local.WorldPosition.Distance( at ) < 180 ) VotvShared.IgniteLocal?.Invoke( 8f );
-		// Brief explosion flash light.
-		var flashGo = new GameObject( true, "ATV explosion flash" ) { WorldPosition = at + Vector3.Up * 16, NetworkMode = NetworkMode.Never };
-		var light = flashGo.AddComponent<PointLight>();
-		light.LightColor = new Color( 1f, .55f, .15f ) * 12f;
-		light.Radius = 600f;
-		_explosionFlash = flashGo;
-		_explosionFlashUntil = .35f;
+		// ATV sets only shake on its explosion_C, so every other value is the default.
+		VotvExplosive.Explode( Scene, at, ignore: GameObject );
 	}
-
-	GameObject _explosionFlash;
-	RealTimeUntil _explosionFlashUntil;
 
 	void HostInstall( int id )
 	{
@@ -485,7 +465,6 @@ public sealed partial class VotvAtv : Component, IVotvActivatable, ICameraModifi
 
 	void UpdateRepair()
 	{
-		if ( _explosionFlash.IsValid() && _explosionFlashUntil <= 0 ) { _explosionFlash.Destroy(); _explosionFlash = null; }
 		if ( !_repairingPlayer.IsValid() ) return;
 		if ( Health >= 100 || !HoldingRepairTool || _repairingPlayer.WorldPosition.Distance( WorldPosition ) > 150 )
 		{

@@ -36,3 +36,5 @@ The comparison uses the installed 0.9.0n pak. I ran `tools/probe classes` on `un
 The class inventory includes generic prop, mesh, and helper instances. The list groups those by observable behavior and excludes purely decorative variants.
 
 The event switch has 27 named cases and 16 rows that share the Ariral prank handler. The 26 rows that still reach the generic spooky effect are `peace`, `picnic`, `destroyPicnic`, `arirSpk`, `arirBuster`, `treehouse_0`–`treehouse_5`, `toeStab`, `salt`, `cookier`, `arirSat_0`–`arirSat_2`, `earthTp`, `looker_0-1`–`looker_4-1`, `dreambase`, `soltoClean`, and `morningGay`.
+
+Store purchases: [store-parity.md](store-parity.md) maps all 473 `list_store` rows to what the port gives the bought copy. Seven rows whose machines are not ported (woodchipper, wall builder, both battery chargers, both 3D printers, compost bucket) are hidden from the laptop until their systems exist.

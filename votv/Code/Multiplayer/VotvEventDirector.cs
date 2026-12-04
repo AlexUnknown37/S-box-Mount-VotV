@@ -600,7 +600,7 @@ public sealed partial class VotvEventDirector : Component
 				break;
 			case "obelisk":
 				ActiveEvent = "obelisk"; _eventEnds = 35;
-				VotvAudio.PlayNetworked( "/Game/audio/effects/explosion", center + Vector3.Forward * 300, 1.1f, .65f, 5000 );
+				VotvAudio.PlayNetworked( "/Game/audio/effects/explosion_Cue", center + Vector3.Forward * 300, 1.1f, .65f, 5000 );
 				StartFlicker();
 				recv?.HostStoryMail( "Impact Detected", "Seismic sensors registered a massive metallic impact right outside Alpha Root Base!" );
 				break;
@@ -612,7 +612,7 @@ public sealed partial class VotvEventDirector : Component
 				break;
 			case "fallbody_0" or "fallbody_1" or "fallcar_0":
 				ActiveEvent = key; _eventEnds = 20;
-				VotvAudio.PlayNetworked( "/Game/audio/effects/explosion", center + Vector3.Up * 400, .9f, .85f, 4000 );
+				VotvAudio.PlayNetworked( "/Game/audio/effects/explosion_Cue", center + Vector3.Up * 400, .9f, .85f, 4000 );
 				VotvPropCatalog.Spawn( key.Contains( "car" ) ? "tire" : "mannequin", center + Vector3.Up * 700 + Vector3.Random.WithZ( 0 ) * 220, Rotation.Random, Vector3.Down * 400 );
 				break;
 			case "graysforest" or "graystank" or "boarwar" or "tentacleballs" or "borgrozital" or "rozitalhole":

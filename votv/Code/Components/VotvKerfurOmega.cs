@@ -585,6 +585,8 @@ public sealed partial class VotvKerfurOmega : Component, Component.IPressable, I
 		go.Enabled = true;
 		if ( Networking.IsActive ) go.NetworkSpawn();
 		omega.Meow();
+		// prop_kerfurOmega ReceiveBeginPlay (108): progressAchievement('kerfuro'); the port has no separate prop stage.
+		VotvAdvancements.Record( scene, "kerfuro" );
 		VotvAudio.PlayNetworked( "pickup", point );
 		return go;
 	}

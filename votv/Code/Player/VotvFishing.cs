@@ -111,7 +111,6 @@ sealed class VotvFishing( VotvPlayerSystem system )
 			else VotvPropCatalog.Spawn( pick, waterPoint + Vector3.Up * 12f, Rotation.Random, vel );
 			VotvAudio.PlayNetworked( "/Game/audio/effects/physics/footsteps/wade_3", waterPoint, .9f );
 			system.Toast( $"Caught: {item.DisplayName}!" );
-			VotvAdvancements.Record( Scene, "fish", 1 );
 		}
 		else
 		{

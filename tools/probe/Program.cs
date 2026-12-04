@@ -16,6 +16,15 @@ if ( command == "audioinventory" )
 	return;
 }
 
+if ( command == "cat" ) { Console.Write( System.Text.Encoding.UTF8.GetString( pak.Read( rest[1] ) ) ); return; } // a pak text file (Config/DefaultEngine.ini)
+if ( command == "kismet-check" ) { KismetProbe.Check( pak ); return; }
+if ( command == "bp-census" ) { KismetCensusProbe.Census( pak, rest[1..] ); return; }
+if ( command == "bp-cover" ) { KismetCensusProbe.Cover( pak, rest[1..] ); return; }
+if ( command == "bp-plan" ) { KismetCensusProbe.Plan( pak, rest[1], rest[2..] ); return; }
+if ( command == "bp-callers" ) { KismetCensusProbe.Callers( pak, rest[1] ); return; }
+if ( command == "kismet-test" ) { Environment.ExitCode = KismetTest.Run( pak ); return; }
+if ( command == "bp-disasm" ) { KismetProbe.Disasm( pak, rest[1], rest.Length > 2 ? rest[2] : null ); return; }
+
 if ( command == "dump" )
 {
 	var pkg = new UnrealPackage( pak, rest[1] );
@@ -392,6 +401,201 @@ if ( command == "piles" )
 	}
 	foreach ( var (name, t) in w.Broken ) Console.WriteLine( $"broken {name} at {t.TX:F0},{t.TY:F0},{t.TZ:F1}" );
 	Console.WriteLine( $"meshes of broken/piles left: {w.Meshes.Count( m => w.Broken.Any( b => b.Name == m.Root ) || m.OwnerClass is "actorChipPile_C" or "garbagePileSpawner_C" )}" );
+	return;
+}
+if ( command == "safe" )
+{
+	// safe [map]: self-checks SafeDial (prop_safeDoor_C) by dialling codes the VotV way, then lists the map's safes and doors
+	static (SafeDial.Step Last, bool Ticked) Dial( SafeDial dial, string code, string password )
+	{
+		dial.Enter();
+		var (last, ticked) = (SafeDial.Step.None, true);
+		foreach ( var digit in code )
+		{
+			// Turning the way it last went never enters a number; the first notch back enters the one shown.
+			var (step, turned) = (SafeDial.Step.None, false);
+			while ( dial.Number != digit - '0' ) (step, turned) = (dial.Scroll( dial.Dir, password ), true);
+			if ( turned && !step.HasFlag( SafeDial.Step.Correct ) ) ticked = false;
+			last = dial.Scroll( !dial.Dir, password );
+		}
+		return (last, ticked);
+	}
+	var safeDial = new SafeDial();
+	var right = Dial( safeDial, "90909090", "90909090" );
+	var opened = right.Last.HasFlag( SafeDial.Step.Opened ) && right.Ticked && safeDial.Pass == "90909090";
+	var wrong = Dial( safeDial, "90909091", "90909090" );
+	var reset = wrong.Last.HasFlag( SafeDial.Step.Reset ) && safeDial.Pass == "" && !safeDial.Dir && safeDial.Number is 1 or 9;
+	var random = SafeDial.NewPassword();
+	var rolled = random.Length == 8 && random.All( char.IsDigit ) && Dial( safeDial, random, random ) is { Ticked: true } r && r.Last.HasFlag( SafeDial.Step.Opened );
+	var anim = SafeDial.OpenAnim( 0 ) == 0 && SafeDial.OpenAnim( 2 ) == 1 && SafeDial.OpenAnim( 2.5f ) == 1 && SafeDial.OpenAnim( 1 ) is > 0 and < 1;
+	Console.WriteLine( $"right code opens: {opened}, wrong code resets: {reset}, random {random} opens: {rolled}, openAnim curve: {anim}" );
+	Console.WriteLine( opened && reset && rolled && anim ? "safe ok" : "safe FAILED" );
+	if ( rest.Length > 1 )
+	{
+		var w = new WorldReader( pak, new UnrealPackage( pak, rest[1] ) ).Read();
+		foreach ( var p in w.Props.Values.Where( p => p.Class.StartsWith( "prop_safe" ) ) )
+			Console.WriteLine( p.Password is null ? $"  {p.Class} {p.Name} hinge {p.HingeAxis} closed {p.HingeClosed} open {p.HingeOpen} sounds {p.HingeOpenSound} / {p.HingeCloseSound}"
+				: $"  {p.Class} {p.Name} locked {p.Locked} password '{p.Password}' objects [{string.Join( ", ", p.Objects )}]" );
+	}
+	return;
+}
+if ( command == "propnames" )
+{
+	// propnames: self-checks that a list_props row with no displayName shows as its class's prop (a poisoned MRE reads "MRE")
+	var names = VotvCatalog.Load( pak ).Props;
+	foreach ( var id in new[] { "mre", "mre_poison_0", "mre_poison_2", "mre_infested_0" } ) Console.WriteLine( $"{id}: {names[id].DisplayName}" );
+	Console.WriteLine( names["mre_poison_0"].DisplayName == names["mre"].DisplayName ? "propnames ok" : "propnames FAILED" );
+	Console.WriteLine( $"{names.Values.Count( p => string.IsNullOrWhiteSpace( p.DisplayName ) )} of {names.Count} rows still have no display name" );
+	return;
+}
+if ( command == "grabrules" )
+{
+	// grabrules [map]: self-checks ActorRules.PropRules (VotV's grab / drag / hand / stash rule, docs/grab-and-drives.md) on
+	// known list_props rows, then counts the map's placed props by category under the old port rule and the VotV rule.
+	var props = VotvCatalog.Load( pak ).Props;
+	string Cat( (bool Grab, bool Drag, bool Hold, bool Collect) r ) =>
+		(!r.Grab ? "static" : r.Drag ? "drag" : "carry") + (r.Hold ? "+hold" : "") + (r.Collect ? "+stash" : "");
+	(bool, bool, bool, bool) Rule( VotvCatalog.Prop p, bool isStatic ) => ActorRules.PropRules( isStatic, p.Heavy, p.CanHold, p.CanCollect );
+	var bad = 0;
+	foreach ( var (id, want) in new[] { ("drive", "carry+hold+stash"), ("safe_0", "drag"), ("suitcase", "carry+hold+stash"),
+		("garbContainer", "drag"), ("barrel", "drag"), ("mre", "carry+hold+stash"), ("crate", "carry+stash") } )
+	{
+		var got = Cat( Rule( props[id], false ) );
+		if ( got != want ) bad++;
+		Console.WriteLine( $"  {(got == want ? "ok " : "BAD")} {id}: heavy {props[id].Heavy} canHold {props[id].CanHold} canCollect {props[id].CanCollect} -> {got} (want {want})" );
+	}
+	if ( Cat( Rule( props["mre"], true ) ) != "static" ) bad++;
+	Console.WriteLine( bad == 0 ? "grabrules ok" : $"grabrules FAILED: {bad} wrong" );
+	if ( bad > 0 ) Environment.ExitCode = 1;
+	var w = new WorldReader( pak, new UnrealPackage( pak, rest.Length > 1 ? rest[1] : "VotV/Content/maps/untitled_1" ) ).Read();
+	// The old port rule: a body only for an unpinned placement that simulates; heavy_ or about 40 kg VotV mass drags (mass
+	// estimated as VotvMap.Describe's meta.Weight × massMultiply); hand and stash both needed canHold_, canCollect_ and not heavy.
+	var sizes = new Dictionary<string, float>();
+	float Kg( WorldData.Placement m )
+	{
+		if ( m.MassKg > 0 ) return MathF.Min( m.MassKg, 35 );
+		if ( !sizes.TryGetValue( m.Mesh, out var v ) )
+		{
+			v = 1000;
+			try
+			{
+				var mesh = StaticMeshReader.Read( new UnrealPackage( pak, WaterBuoyancy.PakPath( m.Mesh ) ) );
+				var (lo, hi) = (new float[] { 1e9f, 1e9f, 1e9f }, new float[] { -1e9f, -1e9f, -1e9f });
+				for ( var i = 0; i < mesh.VertexCount * 3; i++ ) { lo[i % 3] = MathF.Min( lo[i % 3], mesh.Positions[i] ); hi[i % 3] = MathF.Max( hi[i % 3], mesh.Positions[i] ); }
+				v = (hi[0] - lo[0]) * (hi[1] - lo[1]) * (hi[2] - lo[2]);
+			}
+			catch { }
+			sizes[m.Mesh] = v;
+		}
+		var t = m.Transforms[0];
+		var scale = MathF.Sqrt( t.M00 * t.M00 + t.M01 * t.M01 + t.M02 * t.M02 ) * MathF.Sqrt( t.M10 * t.M10 + t.M11 * t.M11 + t.M12 * t.M12 ) * MathF.Sqrt( t.M20 * t.M20 + t.M21 * t.M21 + t.M22 * t.M22 );
+		return MathF.Min( 35, MathF.Max( .1f, MathF.Pow( v * scale * .75f * .001f, .75f ) ) );
+	}
+	var meshes = w.Meshes.Where( m => m.Owner != null && m.Transforms.Count == 1 ).GroupBy( m => m.Owner ).ToDictionary( g => g.Key, g => g.ToList() );
+	var moves = new Dictionary<string, int>();
+	var examples = new Dictionary<string, SortedSet<string>>();
+	var (rows, frozen, statics) = (0, 0, 0);
+	foreach ( var p in w.Props.Values )
+	{
+		if ( p.PropId is null || !props.TryGetValue( p.PropId, out var row ) || !meshes.TryGetValue( p.Name, out var parts ) ) continue;
+		rows++;
+		if ( p.Static ) statics++;
+		if ( p.Frozen && !p.Static ) frozen++;
+		var body = parts.FirstOrDefault( m => m.SimulatePhysics );
+		var heavyOld = row.Heavy || (body is not null && Kg( body ) * row.MassMultiply >= 40);
+		var keepOld = body is not null && p.CanCollect && !row.Heavy && row.CanHold;
+		var old = Cat( (body is not null, body is not null && heavyOld, keepOld, keepOld) );
+		var now = Cat( Rule( row, p.Static ) );
+		var key = old == now ? "unchanged" : $"{old} -> {now}";
+		moves[key] = moves.GetValueOrDefault( key ) + 1;
+		if ( !examples.TryGetValue( key, out var ids ) ) examples[key] = ids = new();
+		ids.Add( p.PropId );
+	}
+	Console.WriteLine( $"{w.Props.Count} placed props, {rows} with a list_props row and a mesh: {statics} static, {frozen} frozen or stuck" );
+	var drives = w.Props.Values.Where( p => p.Class.StartsWith( "prop_drive", StringComparison.OrdinalIgnoreCase ) ).ToList();
+	Console.WriteLine( $"  drives: {drives.Count} placed ({string.Join( ", ", drives.Select( d => d.PropId ).Distinct() )}), {drives.Count( d => meshes.TryGetValue( d.Name, out var m ) && m.Any( x => x.SimulatePhysics ) )} simulating, {drives.Count( d => d.Static || d.Frozen )} static or frozen" );
+	Console.WriteLine( "  frozen or stuck classes: " + string.Join( ", ", w.Props.Values.Where( p => p.Frozen && !p.Static ).GroupBy( p => p.Class ).Select( g => $"{g.Key} {g.Count()}" ) ) );
+	foreach ( var (key, n) in moves.OrderByDescending( kv => kv.Value ) ) Console.WriteLine( $"  {n,5}  {key}{(key == "unchanged" ? "" : $"  e.g. {string.Join( ", ", examples[key].Take( 6 ) )}")}" );
+	return;
+}
+if ( command == "pots" )
+{
+	// pots <map>: placed empty pots' @dirtLevel (VotvFarmPot's start); self-checks it against the dirt mesh the level saved (compostLayer_N, none at 0)
+	var w = new WorldReader( pak, new UnrealPackage( pak, rest[1] ) ).Read();
+	var bad = 0;
+	foreach ( var p in w.Props.Values.Where( p => p.Class.StartsWith( "prop_emptyFillablePot" ) ) )
+	{
+		var dirt = w.Meshes.FirstOrDefault( m => m.Owner == p.Name && m.Component == "dirt" )?.Mesh;
+		var ok = p.DirtLevel == 0 ? dirt is null : dirt?.EndsWith( $"compostLayer_{Math.Clamp( p.DirtLevel, 1, 5 )}" ) == true;
+		if ( !ok ) bad++;
+		Console.WriteLine( $"  {(ok ? "ok " : "BAD")} {p.Class} {p.Name} dirtLevel {p.DirtLevel} dirt {dirt ?? "none"}" );
+	}
+	Console.WriteLine( bad == 0 ? "pots ok" : $"pots: {bad} mismatched" );
+	return;
+}
+if ( command == "buoyancy" )
+{
+	// buoyancy [filter]: physical material of each list_props mesh's material slot 0 and its lib.getBoyoancy value (docs/water.md)
+	var props = VotvCatalog.Load( pak ).Props;
+	(string Phys, float B) Of( string mesh )
+	{
+		var path = WaterBuoyancy.PakPath( mesh );
+		if ( path is null || !pak.Exists( path + ".uasset" ) ) return (null, float.NaN);
+		var slot = StaticMeshReader.Read( new UnrealPackage( pak, path ) ).Materials.FirstOrDefault( m => m.MaterialIndex == 0 );
+		var phys = WaterBuoyancy.PhysicalMaterial( pak, WaterBuoyancy.PakPath( slot?.MaterialPackage ) );
+		return (phys, WaterBuoyancy.Of( phys ));
+	}
+	foreach ( var p in props.Values.Where( p => rest.Length > 1 && $"{p.Id} {p.Class} {p.Mesh}".Contains( rest[1], StringComparison.OrdinalIgnoreCase ) ) )
+	{
+		var (phys, b) = Of( p.Mesh );
+		Console.WriteLine( $"  {p.Id} {p.Class} {p.Mesh}: {phys ?? "default"} b {b}" );
+	}
+	// Self-check: the safe sinks (metal, not in the table); crate, plastic bottle, gas can and soccer ball float
+	var bad = 0;
+	foreach ( var (id, expected) in new[] { ("safe_0", 0f), ("crate", 1.2f), ("g_bottle_0", 1f), ("gascan", 2f), ("fireball", 3f) } )
+	{
+		var (phys, b) = Of( props[id].Mesh );
+		if ( b != expected ) bad++;
+		Console.WriteLine( $"  {(b == expected ? "ok " : "BAD")} {id} {props[id].Mesh}: {phys ?? "default"} b {b} (want {expected})" );
+	}
+	Console.WriteLine( bad == 0 ? "buoyancy ok" : $"buoyancy FAILED: {bad} wrong" );
+	if ( bad > 0 ) Environment.ExitCode = 1;
+	return;
+}
+if ( command == "physsounds" )
+{
+	// physsounds [filter]: list_physSound row of each list_props mesh's slot-0 physical material, as VotvModel.PhysSound
+	// resolves it (docs/physics-sounds.md); self-checks a few known items
+	var catalog = VotvCatalog.Load( pak );
+	(string Phys, VotvCatalog.PhysSound Row) Of( string mesh )
+	{
+		var path = WaterBuoyancy.PakPath( mesh );
+		if ( path is null || !pak.Exists( path + ".uasset" ) ) return (null, VotvCatalog.DefaultPhysSound);
+		var phys = WaterBuoyancy.PhysicalMaterial( pak, WaterBuoyancy.PakPath( WaterBuoyancy.SlotZero( StaticMeshReader.Read( new UnrealPackage( pak, path ) ) ) ) );
+		return (phys, phys is not null && catalog.PhysSounds.TryGetValue( phys, out var row ) ? row : VotvCatalog.DefaultPhysSound);
+	}
+	string Line( VotvCatalog.Prop p )
+	{
+		var (phys, row) = Of( p.Mesh );
+		return $"{p.Id} {p.Mesh}: {phys ?? "none"}{(row == VotvCatalog.DefaultPhysSound ? " (default row)" : "")} impact {row.Impact ?? "-"} soft {row.Soft ?? "-"} scrape {row.Scrape ?? "-"}";
+	}
+	Console.WriteLine( $"{catalog.PhysSounds.Count} list_physSound rows" );
+	foreach ( var p in catalog.Props.Values.Where( p => rest.Length > 1 && $"{p.Id} {p.Class} {p.Mesh}".Contains( rest[1], StringComparison.OrdinalIgnoreCase ) ) )
+		Console.WriteLine( "  " + Line( p ) );
+	// Self-check: the metal trash can (garbageBin2) must be a metal row; none of these may fall back to the default (silent) row
+	var bad = 0;
+	foreach ( var (id, metal) in new[] { ("garbBin2", true), ("wastebasket", false), ("safe_0", false), ("crate", false), ("cbox_222", false), ("beer_0", false) } )
+	{
+		var (phys, row) = Of( catalog.Props[id].Mesh );
+		var ok = row != VotvCatalog.DefaultPhysSound && row.Impact is not null && (!metal || phys.StartsWith( "metal", StringComparison.OrdinalIgnoreCase ));
+		if ( !ok ) bad++;
+		Console.WriteLine( $"  {(ok ? "ok " : "BAD")} {Line( catalog.Props[id] )}" );
+	}
+	var assets = catalog.PhysSounds.Values.SelectMany( r => new[] { r.Step, r.Impact, r.Soft, r.Damaged, r.Destroyed, r.Scrape } ).Where( s => s is not null ).Distinct().ToList();
+	var missing = assets.Where( s => !s.StartsWith( "/Game/audio/" ) || !pak.Exists( WaterBuoyancy.PakPath( s ) + ".uasset" ) ).ToList();
+	foreach ( var s in missing ) Console.WriteLine( $"  BAD sound outside /Game/audio or missing: {s}" );
+	Console.WriteLine( bad == 0 && missing.Count == 0 ? $"physsounds ok ({assets.Count} sounds)" : $"physsounds FAILED: {bad} wrong items, {missing.Count} bad sounds" );
+	if ( bad > 0 || missing.Count > 0 ) Environment.ExitCode = 1;
 	return;
 }
 if ( command == "grepnames" )

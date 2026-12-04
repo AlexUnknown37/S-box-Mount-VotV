@@ -35,6 +35,13 @@ public enum VotvItemKind
 	SecurityCamera = 27,
 }
 
+static class VotvItemKindExtensions
+{
+	/// <summary>The melee tools (VotvTools.StartMelee swings them): held and swung like s&box's crowbar, not on VotV's weapon_R.</summary>
+	public static bool Swings( this VotvItemKind kind ) => kind is VotvItemKind.Crowbar or VotvItemKind.Hammer or VotvItemKind.Wrench
+		or VotvItemKind.Shovel or VotvItemKind.Tool;
+}
+
 /// <summary>
 /// Metadata attached to translated VotV props (notes, briefcases/containers, tools, collectibles) so both world
 /// translation and the VotV player/inventory layer share one schema without coupling files.

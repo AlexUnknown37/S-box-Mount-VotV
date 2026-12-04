@@ -1,0 +1,474 @@
+row	price	tab	list_props id	spawned class	port handling	inert (hidden)
+drive	2	essentials	drive	prop_drive_C	Drive item (VotvComputer / drive slots); breaks with damage and drops gibs (list_breakableProps, VotvBreakable)	no
+box_p	5	essentials	box_p	prop_box_C	Plain physics prop: grab, carry, stash	no
+burger	90	food	burger	prop_food_C	Edible: LMB eats (VotvTools.Eat, VotvSurvival bites, trash left behind)	no
+foodbox	15	food	foodbox	prop_foodBox_C	Edible: LMB eats (VotvTools.Eat, VotvSurvival bites, trash left behind)	no
+mre	50	food	mre	prop_food_mre_C	Edible: LMB eats (VotvTools.Eat, VotvSurvival bites, trash left behind)	no
+shrimp	35	food	shrimp	shrimpIrradiator_C	Edible: LMB eats (VotvTools.Eat, VotvSurvival bites, trash left behind)	no
+choco	30	food	choco	prop_food_choco_C	Edible: LMB eats (VotvTools.Eat, VotvSurvival bites, trash left behind)	no
+cup	1	misc	cup	prop_C	Plain physics prop: grab, carry, stash	no
+coffee_b	60	misc	coffee_b	prop_coffeeBag_C	Edible: LMB eats (VotvTools.Eat, VotvSurvival bites, trash left behind)	no
+batts	40	essentials	batts	prop_batts_C	Plain physics prop: grab, carry, stash	no
+gascan	50	essentials	gascan	prop_gascan_C	Gas can: refuels the ATV and the cremator valve (VotvTools.UseGasCan); breaks with damage and drops gibs (list_breakableProps, VotvBreakable)	no
+coffee_m	200	machines	coffee_m	prop_coffeeMaker_C	Edible: LMB eats (VotvTools.Eat, VotvSurvival bites, trash left behind)	no
+clocks	35	decorations	clocks	clocks_C	Plain physics prop: grab, carry, stash	no
+curtains_cl_0	20	decorations	curtains_cl_0	prop_curtains_C	Plain physics prop: grab, carry, stash	no
+palete	20	decorations	palete	prop_C	Plain physics prop: grab, carry, stash; breaks with damage and drops gibs (list_breakableProps, VotvBreakable)	no
+palete_h	20	decorations	palete_h	prop_C	Plain physics prop: grab, carry, stash	no
+reginald	20	decorations	reginald	prop_C	Plain physics prop: grab, carry, stash	no
+vase	50	decorations	vase	prop_C	Plain physics prop: grab, carry, stash; breaks with damage and drops gibs (list_breakableProps, VotvBreakable)	no
+crowbar	100	tools	crowbar	prop_crowbar_C	Crowbar (VotvTools.UseCrowbar, melee)	no
+soccer	25	decorations	soccer	prop_C	Plain physics prop: grab, carry, stash	no
+cam_h_0	20	essentials	cam_h_0	prop_camera_bad_C	CCTV camera head (VotvSecurityCamera via AttachKind)	no
+cam_h_1	50	essentials	cam_h_1	prop_camera_C	CCTV camera head (VotvSecurityCamera via AttachKind)	no
+cam_h_2	120	essentials	cam_h_2	prop_camera_good_C	CCTV camera head (VotvSecurityCamera via AttachKind)	no
+barrel	80	storage	barrel	prop_container_barrel_C	Container: open, fill and take out (VotvInventory.Open, VotvPropUse); breaks with damage and drops gibs (list_breakableProps, VotvBreakable)	no
+crate	50	storage	crate	prop_container_crate_C	Container: open, fill and take out (VotvInventory.Open, VotvPropUse); breaks with damage and drops gibs (list_breakableProps, VotvBreakable)	no
+chair	30	decorations	chair	prop_sitChair_C	Plain physics prop: grab, carry, stash; breaks with damage and drops gibs (list_breakableProps, VotvBreakable)	no
+map	150	tools	map	prop_map_C	Plain physics prop: grab, carry, stash	no
+sponge	3	misc	sponge	prop_sponge_C	Sponge: scrubs grime (VotvTools.Scrub)	no
+soap	5	misc	soap	prop_food_soap_C	Edible: LMB eats (VotvTools.Eat, VotvSurvival bites, trash left behind)	no
+bucket	30	misc	bucket	prop_bucket_C	Melee swing (VotvTools.UseMeleeTool), no other function	no
+cake	60	food	cake	prop_food_cake_C	Edible: LMB eats (VotvTools.Eat, VotvSurvival bites, trash left behind)	no
+cookie	1	food	cookie	prop_food_cookie_C	Edible: LMB eats (VotvTools.Eat, VotvSurvival bites, trash left behind)	no
+clipboard	12	essentials	clipboard	prop_notebook_C	Readable (VotvInventory.Read); breaks with damage and drops gibs (list_breakableProps, VotvBreakable)	no
+paper	1	essentials	paper	prop_notebook_paper_C	Readable (VotvInventory.Read); breaks with damage and drops gibs (list_breakableProps, VotvBreakable)	no
+woodchipper	250	machines	woodchipper	woodchipper_C	none (plain prop)	yes
+petrock	35	decorations	petrock	prop_C	Plain physics prop: grab, carry, stash	no
+rock	2	tools	rock	prop_C	Plain physics prop: grab, carry, stash; breaks with damage and drops gibs (list_breakableProps, VotvBreakable)	no
+beacon	40	tools	beacon	prop_beacon_C	Plain physics prop: grab, carry, stash	no
+rug_0	50	decorations	rug_0	prop_rug_C	Plain physics prop: grab, carry, stash	no
+rug_1	50	decorations	rug_1	prop_rug_C	Plain physics prop: grab, carry, stash	no
+rug_2	50	decorations	rug_2	prop_rug_C	Plain physics prop: grab, carry, stash	no
+rug_3	50	decorations	rug_3	prop_rug_C	Plain physics prop: grab, carry, stash	no
+rug_4	50	decorations	rug_4	prop_rug_C	Plain physics prop: grab, carry, stash	no
+rug_5	50	decorations	rug_5	prop_rug_C	Plain physics prop: grab, carry, stash	no
+rug_6	50	decorations	rug_6	prop_rug_C	Plain physics prop: grab, carry, stash	no
+rug_7	50	decorations	rug_7	prop_rug_C	Plain physics prop: grab, carry, stash	no
+rug_8	50	decorations	rug_8	prop_rug_C	Plain physics prop: grab, carry, stash	no
+rug_9	50	decorations	rug_9	prop_rug_C	Plain physics prop: grab, carry, stash	no
+rug_10	50	decorations	rug_10	prop_rug_C	Plain physics prop: grab, carry, stash	no
+rug_11	50	decorations	rug_11	prop_rug_C	Plain physics prop: grab, carry, stash	no
+rug_12	50	decorations	rug_12	prop_rug_C	Plain physics prop: grab, carry, stash	no
+rug_c	60	decorations	rug_c	prop_rug_c_C	Plain physics prop: grab, carry, stash	no
+backpack	150	storage	backpack	prop_backpack_C	Wearable (VotvEquipment.IsWearable / Equip)	no
+roomba	100	machines	roomba	prop_roomba_C	Plain physics prop: grab, carry, stash	no
+spotlight_b	150	decorations	spotlight_b	prop_spotlight_C	Plain physics prop: grab, carry, stash	no
+spotlight_h	300	decorations	spotlight_h	prop_spotlightHead_C	Plain physics prop: grab, carry, stash	no
+varg	69	decorations	varg	prop_varg_C	Plain physics prop: grab, carry, stash	no
+igp	69	decorations	igp	prop_igp_C	Plain physics prop: grab, carry, stash	no
+bananMoth	69	decorations	bananMoth	prop_mothguy_C	Plain physics prop: grab, carry, stash	no
+toolbox	100	tools	toolbox	prop_toolbox_C	Container: open, fill and take out (VotvInventory.Open, VotvPropUse)	no
+powertool	300	tools	powertool	prop_powertool_C	Wrench / power tool for back panels (VotvTools.UseWrench)	no
+glowstick	30	decorations	glowstick	prop_glowstick_C	Hand light / glowstick (VotvTools.ToggleHandLight)	no
+glowstick_r	30	decorations	glowstick_r	prop_glowstick_R_C	Hand light / glowstick (VotvTools.ToggleHandLight)	no
+glowstick_g	30	decorations	glowstick_g	prop_glowstick_G_C	Hand light / glowstick (VotvTools.ToggleHandLight)	no
+glowstick_b	30	decorations	glowstick_b	prop_glowstick_B_C	Hand light / glowstick (VotvTools.ToggleHandLight)	no
+glowstick_c	30	decorations	glowstick_c	prop_glowstick_C_C	Hand light / glowstick (VotvTools.ToggleHandLight)	no
+glowstick_y	30	decorations	glowstick_y	prop_glowstick_Y_C	Hand light / glowstick (VotvTools.ToggleHandLight)	no
+glowstick_m	30	decorations	glowstick_m	prop_glowstick_M_C	Hand light / glowstick (VotvTools.ToggleHandLight)	no
+sleepingbag_m	60	essentials	sleepingbag_m	prop_sleepingbag_mattress_C	Plain physics prop: grab, carry, stash	no
+sleepingbag	150	essentials	sleepingbag	prop_sleepingbag_blue_C	Plain physics prop: grab, carry, stash	no
+sleepingbag_br	250	essentials	sleepingbag_br	prop_sleepingbag_brown_C	Plain physics prop: grab, carry, stash	no
+sleepingbag_st	500	essentials	sleepingbag_st	prop_sleepingbag_stolas_C	Plain physics prop: grab, carry, stash	no
+pic_h	15	decorations	pic_h	prop_picture_h_C	Plain physics prop: grab, carry, stash; breaks with damage and drops gibs (list_breakableProps, VotvBreakable)	no
+pic_s	15	decorations	pic_s	prop_picture_s_C	Plain physics prop: grab, carry, stash; breaks with damage and drops gibs (list_breakableProps, VotvBreakable)	no
+pic_v	15	decorations	pic_v	prop_picture_v_C	Plain physics prop: grab, carry, stash; breaks with damage and drops gibs (list_breakableProps, VotvBreakable)	no
+pic_t	15	decorations	pic_t	prop_picture_t_C	Plain physics prop: grab, carry, stash	no
+rdrone	300	machines	rdrone	prop_rdrone_C	Plain physics prop: grab, carry, stash	no
+arcade_inv	200	machines	arcade_inv	prop_arcade_C	Plain physics prop: grab, carry, stash	no
+pills_bt_1	13	essentials	pills_bt_1	prop_medkit_xs_C	Heals (VotvSurvival.Medical, VotvTools.Primary)	no
+pills_bt_0	22	essentials	pills_bt_0	prop_medkit_s_C	Heals (VotvSurvival.Medical, VotvTools.Primary)	no
+pills_b	35	essentials	pills_b	prop_medkit_m_C	Heals (VotvSurvival.Medical, VotvTools.Primary)	no
+sleeppills	100	essentials	sleeppills	prop_sleeppills_C	Plain physics prop: grab, carry, stash	no
+cancermeds	250	essentials	cancermeds	prop_cancermeds_C	Plain physics prop: grab, carry, stash	no
+medkit	125	essentials	medkit	prop_medkit_pack_C	Heals (VotvSurvival.Medical, VotvTools.Primary)	no
+shelf	20	decorations	shelf	prop_shelf_C	Plain physics prop: grab, carry, stash	no
+pizza	125	food	pizza	prop_pizza_C	Edible: LMB eats (VotvTools.Eat, VotvSurvival bites, trash left behind)	no
+pizza_0	125	food	pizza_0	prop_pizza_1_C	Edible: LMB eats (VotvTools.Eat, VotvSurvival bites, trash left behind)	no
+pizza_1	125	food	pizza_1	prop_pizza_2_C	Edible: LMB eats (VotvTools.Eat, VotvSurvival bites, trash left behind)	no
+pizza_2	125	food	pizza_2	prop_pizza_3_C	Edible: LMB eats (VotvTools.Eat, VotvSurvival bites, trash left behind)	no
+taco	20	food	taco	prop_food_taco_C	Edible: LMB eats (VotvTools.Eat, VotvSurvival bites, trash left behind)	no
+meatball	500	food	meatball	prop_meatball_C	Edible: LMB eats (VotvTools.Eat, VotvSurvival bites, trash left behind)	no
+longtrianglechocolate	15	food	longtrianglechocolate	prop_food_longtrianglechocolate_C	Edible: LMB eats (VotvTools.Eat, VotvSurvival bites, trash left behind)	no
+baskethoop	60	decorations	baskethoop	prop_baskethoop_C	Plain physics prop: grab, carry, stash	no
+driveRack	50	storage	driveRack	prop_driveRack_C	Drive item (VotvComputer / drive slots)	no
+pumpkin	50	food	pumpkin	prop_food_pumpkin_C	Edible: LMB eats (VotvTools.Eat, VotvSurvival bites, trash left behind)	no
+grayFigure_s	100	decorations	grayFigure_s	prop_grayFigure_C	Plain physics prop: grab, carry, stash	no
+kerfus	500	machines	kerfus	p_kerfus_C	Plain physics prop: grab, carry, stash	no
+kerfus_0	500	machines	kerfus_0	p_kerfus_p_C	Plain physics prop: grab, carry, stash	no
+kerfus_1	500	machines	kerfus_1	p_kerfus_r_C	Plain physics prop: grab, carry, stash	no
+kerfus_2	400	machines	kerfus_2	p_kerfus_y_C	Plain physics prop: grab, carry, stash	no
+digcam	100	tools	digcam	prop_digcam_C	Plain physics prop: grab, carry, stash	no
+hook	50	tools	hook	prop_hook_C	Grapple hook (VotvHook)	no
+mdetect	300	tools	mdetect	prop_mdetect_C	Metal detector (VotvTools.Ping)	no
+balloonP	100	decorations	balloonP	prop_balloonPack_C	Plain physics prop: grab, carry, stash	no
+bedtable	60	storage	bedtable	prop_container_bedsidetable_C	Container: open, fill and take out (VotvInventory.Open, VotvPropUse)	no
+passchange	200	tools	passchange	prop_passchanger_C	Plain physics prop: grab, carry, stash	no
+chnugg	3	food	chnugg	prop_food_chnugg_C	Edible: LMB eats (VotvTools.Eat, VotvSurvival bites, trash left behind)	no
+hammer	50	tools	hammer	prop_hammer_C	Hammer (VotvTools.UseHammer: nails, melee)	no
+plank	20	decorations	plank	prop_C	Plain physics prop: grab, carry, stash; breaks with damage and drops gibs (list_breakableProps, VotvBreakable)	no
+curtains_cl_1	10	decorations	curtains_cl_1	prop_C	Plain physics prop: grab, carry, stash	no
+roachRepel	150	tools	roachRepel	prop_roachRepel_C	Plain physics prop: grab, carry, stash	no
+metalSheet	10	decorations	metalSheet	prop_C	Plain physics prop: grab, carry, stash	no
+flag_S	15	decorations	flag_S	prop_flag_S_C	Plain physics prop: grab, carry, stash	no
+flag_M	25	decorations	flag_M	prop_flag_C	Plain physics prop: grab, carry, stash	no
+flag_L	35	decorations	flag_L	prop_flag_L_C	Plain physics prop: grab, carry, stash	no
+cone	20	decorations	cone	prop_C	Plain physics prop: grab, carry, stash	no
+wfloor	15	decorations	wfloor	prop_C	Plain physics prop: grab, carry, stash	no
+desklamp	200	decorations	desklamp	prop_deskLamp_C	Plain physics prop: grab, carry, stash	no
+lighter	100	tools	lighter	prop_lighter_C	Hand light / glowstick (VotvTools.ToggleHandLight)	no
+tv_0	150	machines	tv_0	prop_tv2_C	Plain physics prop: grab, carry, stash	no
+radio_o	80	machines	radio_o	prop_radio_internet_C	Plain physics prop: grab, carry, stash	no
+couch_0	50	decorations	couch_0	prop_sitCouchS_C	Plain physics prop: grab, carry, stash	no
+couch_1	70	decorations	couch_1	prop_sitCouchB_C	Plain physics prop: grab, carry, stash	no
+fireExt	50	tools	fireExt	prop_fireExt_C	Foam spray that douses fire and pushes light props (VotvTools.UseSpecialHeld)	no
+nail	3	misc	nail	prop_nail_C	Plain physics prop: grab, carry, stash	no
+nail_ax	4	misc	nail_ax	prop_nail_ax_C	Plain physics prop: grab, carry, stash	no
+toiletroll	10	essentials	toiletroll	prop_toiletPaperRoll_C	Readable (VotvInventory.Read); breaks with damage and drops gibs (list_breakableProps, VotvBreakable)	no
+bun_0	30	food	bun_0	prop_food_bun_C	Edible: LMB eats (VotvTools.Eat, VotvSurvival bites, trash left behind)	no
+drivebox_b	200	storage	drivebox_b	prop_container_itemBox_C	Container: open, fill and take out (VotvInventory.Open, VotvPropUse)	no
+banana	10	food	banana	prop_food_banana_C	Edible: LMB eats (VotvTools.Eat, VotvSurvival bites, trash left behind)	no
+hazsuit	300	misc	hazsuit	prop_equipment_hazmat_C	Wearable (VotvEquipment.IsWearable / Equip)	no
+printer	1501	machines	printer	3dPrinterAnim_C	none (plain prop)	yes
+stickers	100	decorations	stickers	prop_stickers_C	Plain physics prop: grab, carry, stash	no
+poster_c	25	decorations	poster_c	prop_poster_c_C	Plain physics prop: grab, carry, stash	no
+mann1	50	decorations	mann1	prop_mannequin_C	Plain physics prop: grab, carry, stash; breaks with damage and drops gibs (list_breakableProps, VotvBreakable)	no
+cbox_222	20	storage	cbox_222	prop_container_cardboardBox_2x2x2_C	Container: open, fill and take out (VotvInventory.Open, VotvPropUse); breaks with damage and drops gibs (list_breakableProps, VotvBreakable)	no
+cbox_422	30	storage	cbox_422	prop_container_cardboardBox_4x2x2_C	Container: open, fill and take out (VotvInventory.Open, VotvPropUse); breaks with damage and drops gibs (list_breakableProps, VotvBreakable)	no
+cbox_442	40	storage	cbox_442	prop_container_cardboardBox_4x4x2_C	Container: open, fill and take out (VotvInventory.Open, VotvPropUse); breaks with damage and drops gibs (list_breakableProps, VotvBreakable)	no
+cbox_444	50	storage	cbox_444	prop_container_cardboardBox_4x4x4_C	Container: open, fill and take out (VotvInventory.Open, VotvPropUse); breaks with damage and drops gibs (list_breakableProps, VotvBreakable)	no
+cbox_844	65	storage	cbox_844	prop_container_cardboardBox_8x4x4_C	Container: open, fill and take out (VotvInventory.Open, VotvPropUse); breaks with damage and drops gibs (list_breakableProps, VotvBreakable)	no
+cbox_884	80	storage	cbox_884	prop_container_cardboardBox_8x8x4_C	Container: open, fill and take out (VotvInventory.Open, VotvPropUse); breaks with damage and drops gibs (list_breakableProps, VotvBreakable)	no
+cbox_888	95	storage	cbox_888	prop_container_cardboardBox_8x8x8_C	Container: open, fill and take out (VotvInventory.Open, VotvPropUse); breaks with damage and drops gibs (list_breakableProps, VotvBreakable)	no
+fax	500	machines	fax	prop_fax_C	Plain physics prop: grab, carry, stash	no
+thermometer	100	tools	thermometer	prop_thermometer_C	Plain physics prop: grab, carry, stash	no
+microwave_0	400	machines	microwave_0	prop_microwave_C	Plain physics prop: grab, carry, stash	no
+popcorn	20	food	popcorn	prop_popcorn_C	Plain physics prop: grab, carry, stash	no
+corkboard	75	decorations	corkboard	prop_corkboard_C	Plain physics prop: grab, carry, stash	no
+rope	55	tools	rope	prop_rope_C	String / rope pin tool (VotvTools.PlacePin)	no
+pencil	20	tools	pencil	prop_pencil_C	Plain physics prop: grab, carry, stash; breaks with damage and drops gibs (list_breakableProps, VotvBreakable)	no
+meter	20	tools	meter	prop_C	Plain physics prop: grab, carry, stash	no
+ruler	200	tools	ruler	prop_ruler_C	Plain physics prop: grab, carry, stash	no
+garbBag_f	1	misc	garbBag_f	prop_garbBagFold_C	Plain physics prop: grab, carry, stash	no
+garbBag_r	16	misc	garbBag_r	prop_garbBagRoll_C	Trash bag roll (VotvTools.BagPile)	no
+ubaitBox_1	200	misc	ubaitBox_1	prop_ubaitBox_1_C	Plain physics prop: grab, carry, stash	no
+ubaitBox_0	250	misc	ubaitBox_0	prop_ubaitBox_0_C	Plain physics prop: grab, carry, stash	no
+ubaitBox_2	350	misc	ubaitBox_2	prop_ubaitBox_2_C	Plain physics prop: grab, carry, stash	no
+ubaitBox_3	600	misc	ubaitBox_3	prop_ubaitBox_3_C	Plain physics prop: grab, carry, stash	no
+mop	300	misc	mop	prop_mop_C	Plain physics prop: grab, carry, stash	no
+mop_b	60	misc	mop_b	prop_bucket_mop_C	Melee swing (VotvTools.UseMeleeTool), no other function	no
+broom	50	misc	broom	prop_broom_C	Melee swing (VotvTools.UseMeleeTool), no other function	no
+fpot	75	misc	fpot	prop_farmPot_C	Plain physics prop: grab, carry, stash	no
+fpot_0	75	misc	fpot_0	prop_farmPot_flat_C	Plain physics prop: grab, carry, stash	no
+fpot_1	40	misc	fpot_1	prop_farmPot_small_C	Plain physics prop: grab, carry, stash	no
+table_1	75	decorations	table_1	prop_metalTable_C	Plain physics prop: grab, carry, stash	no
+table_2	75	decorations	table_2	prop_metalTable2_C	Plain physics prop: grab, carry, stash	no
+coffeTable	40	decorations	coffeTable	prop_C	Plain physics prop: grab, carry, stash	no
+workbench	200	tools	workbench	prop_workbench_C	Plain physics prop: grab, carry, stash	no
+chairfold	40	decorations	chairfold	prop_sitFoldChair_C	Plain physics prop: grab, carry, stash	no
+pinbox	75	tools	pinbox	prop_pin_C	Plain physics prop: grab, carry, stash	no
+cheese	30	food	cheese	prop_food_cheese_C	Edible: LMB eats (VotvTools.Eat, VotvSurvival bites, trash left behind)	no
+wlshelf_0	40	decorations	wlshelf_0	prop_wallShelf_C	Plain physics prop: grab, carry, stash	no
+saltLamp	150	decorations	saltLamp	prop_saltLamp_C	Plain physics prop: grab, carry, stash	no
+wshelf_0	20	decorations	wshelf_0	prop_C	Plain physics prop: grab, carry, stash	no
+wshelf_1	30	decorations	wshelf_1	prop_C	Plain physics prop: grab, carry, stash	no
+wshelf_2	55	decorations	wshelf_2	prop_C	Plain physics prop: grab, carry, stash	no
+wshelf_3	100	decorations	wshelf_3	prop_C	Plain physics prop: grab, carry, stash	no
+canopener	100	tools	canopener	prop_canopener_C	Plain physics prop: grab, carry, stash	no
+ut_knife	50	tools	ut_knife	prop_kitchenKnife_C	Melee swing (VotvTools.UseMeleeTool), no other function	no
+cookingPad	350	machines	cookingPad	prop_cookingPad_C	Plain physics prop: grab, carry, stash	no
+batteryCharger	200	machines	batteryCharger	prop_batteryCharger_C	none (plain prop)	yes
+batt_a	80	misc	batt_a	prop_batts_acc_C	Plain physics prop: grab, carry, stash	no
+plate_oc_S	25	decorations	plate_oc_S	prop_openContainer_plate_S_C	Container: open, fill and take out (VotvInventory.Open, VotvPropUse)	no
+plate_oc_L	30	decorations	plate_oc_L	prop_openContainer_plate_L_C	Container: open, fill and take out (VotvInventory.Open, VotvPropUse)	no
+bowl_oc_S	20	decorations	bowl_oc_S	prop_openContainer_bowl_S_C	Container: open, fill and take out (VotvInventory.Open, VotvPropUse)	no
+bowl_oc_M	25	decorations	bowl_oc_M	prop_openContainer_bowl_M_C	Container: open, fill and take out (VotvInventory.Open, VotvPropUse)	no
+bowl_oc_L	30	decorations	bowl_oc_L	prop_openContainer_bowl_L_C	Container: open, fill and take out (VotvInventory.Open, VotvPropUse)	no
+plasmaTv	450	machines	plasmaTv	prop_tv_plasma_C	Plain physics prop: grab, carry, stash	no
+wf_bedtable	50	storage	wf_bedtable	prop_container_wbedtable_C	Container: open, fill and take out (VotvInventory.Open, VotvPropUse)	no
+wf_bshelf	150	storage	wf_bshelf	prop_bookshelf_C	Plain physics prop: grab, carry, stash	no
+wf_drawer	150	storage	wf_drawer	prop_container_drawers_C	Container: open, fill and take out (VotvInventory.Open, VotvPropUse)	no
+wf_wardrobe	250	storage	wf_wardrobe	prop_container_wardrobe_C	Container: open, fill and take out (VotvInventory.Open, VotvPropUse)	no
+minifridge	400	storage	minifridge	prop_container_minifridge_C	Container: open, fill and take out (VotvInventory.Open, VotvPropUse)	no
+wallbuilder	500	tools	wallbuilder	prop_wallbuilder_C	none (plain prop)	yes
+brickstack	40	misc	brickstack	prop_container_brickstack_C	Container: open, fill and take out (VotvInventory.Open, VotvPropUse)	no
+wallfixer	100	tools	wallfixer	prop_wallfixer_C	Aimed at a grime_crack decal it removes it (VotvTools.UseSpecialHeld); VotV's wallfixer mends customWall_C, not decals	no
+miner_gpu	200	misc	miner_gpu	prop_C	Plain physics prop: grab, carry, stash	no
+miner	200	machines	miner	prop_miner_C	Plain physics prop: grab, carry, stash	no
+swatter	100	tools	swatter	prop_swatter_C	Plain physics prop: grab, carry, stash	no
+nailgun	300	tools	nailgun	prop_nailgun_C	Plain physics prop: grab, carry, stash	no
+coingun	2000	tools	coingun	prop_coingun_C	Plain physics prop: grab, carry, stash	no
+lightI_2	75	decorations	lightI_2	prop_lightIntWall1_C	Plain physics prop: grab, carry, stash	no
+lightI_3	125	decorations	lightI_3	prop_lightIntWall2_C	Plain physics prop: grab, carry, stash	no
+3cat	69	decorations	3cat	prop_3cats_C	Plain physics prop: grab, carry, stash	no
+floorlamp	150	decorations	floorlamp	prop_floorlamp_C	Plain physics prop: grab, carry, stash	no
+dtable_0	50	decorations	dtable_0	prop_woodentable_S_C	Plain physics prop: grab, carry, stash	no
+dtable_1	100	decorations	dtable_1	prop_woodentable_M_C	Plain physics prop: grab, carry, stash	no
+dtable_2	150	decorations	dtable_2	prop_woodentable_L_C	Plain physics prop: grab, carry, stash	no
+dchair	50	decorations	dchair	prop_sitSturdyWoodChair_C	Plain physics prop: grab, carry, stash	no
+bread	35	food	bread	prop_cookingFood_bread_C	Edible: LMB eats (VotvTools.Eat, VotvSurvival bites, trash left behind)	no
+cucumber	15	food	cucumber	prop_cookingFood_cucumber_C	Edible: LMB eats (VotvTools.Eat, VotvSurvival bites, trash left behind)	no
+lemon	35	food	lemon	prop_cookingFood_lemon_C	Edible: LMB eats (VotvTools.Eat, VotvSurvival bites, trash left behind)	no
+mango	40	food	mango	prop_cookingFood_mango_C	Edible: LMB eats (VotvTools.Eat, VotvSurvival bites, trash left behind)	no
+orange	25	food	orange	prop_cookingFood_orange_C	Edible: LMB eats (VotvTools.Eat, VotvSurvival bites, trash left behind)	no
+pineapple	40	food	pineapple	prop_cookingFood_pineapple_C	Edible: LMB eats (VotvTools.Eat, VotvSurvival bites, trash left behind)	no
+tomato	20	food	tomato	prop_cookingFood_tomato_C	Edible: LMB eats (VotvTools.Eat, VotvSurvival bites, trash left behind)	no
+watermelon	50	food	watermelon	prop_cookingFood_watermelon_C	Edible: LMB eats (VotvTools.Eat, VotvSurvival bites, trash left behind)	no
+rifle_4	500	tools	rifle_4	prop_waterShooter_C	Plain physics prop: grab, carry, stash	no
+ramp	60	misc	ramp	prop_C	Plain physics prop: grab, carry, stash	no
+bbq	300	misc	bbq	prop_bbq_C	Plain physics prop: grab, carry, stash	no
+bbq_1	30	misc	bbq_1	prop_C	Plain physics prop: grab, carry, stash	no
+gplasticChair	20	decorations	gplasticChair	prop_sitPlasticChair_C	Plain physics prop: grab, carry, stash	no
+gwoodenChair	35	decorations	gwoodenChair	prop_sitGardenChair_C	Plain physics prop: grab, carry, stash	no
+floortv_s	300	machines	floortv_s	prop_tvSpawner_C	Plain physics prop: grab, carry, stash	no
+gwoodenTable	75	decorations	gwoodenTable	prop_woodentable_garden_C	Plain physics prop: grab, carry, stash	no
+beer_c	20	food	beer_c	prop_snack_beer_C	Edible: LMB eats (VotvTools.Eat, VotvSurvival bites, trash left behind); breaks with damage and drops gibs (list_breakableProps, VotvBreakable)	no
+scuba	150	misc	scuba	prop_equipment_scuba_C	Wearable (VotvEquipment.IsWearable / Equip)	no
+scuba_t	200	misc	scuba_t	prop_scubaTank_C	Wearable (VotvEquipment.IsWearable / Equip)	no
+bikehelmet	250	misc	bikehelmet	prop_equipment_bikehelmet_C	Wearable (VotvEquipment.IsWearable / Equip)	no
+cigp	100	misc	cigp	prop_cigpack_C	Smokable (VotvEffects.Smokable)	no
+french	40	food	french	prop_cookingFood_french_C	Edible: LMB eats (VotvTools.Eat, VotvSurvival bites, trash left behind)	no
+kelplush_0	800	decorations	kelplush_0	prop_kelplush1_C	Plain physics prop: grab, carry, stash	no
+jolly	69	decorations	jolly	prop_jollyplush_C	Plain physics prop: grab, carry, stash	no
+jolly_0	69	decorations	jolly_0	prop_C	Plain physics prop: grab, carry, stash	no
+firesuit	600	misc	firesuit	prop_equipment_firesuit_C	Wearable (VotvEquipment.IsWearable / Equip)	no
+wastebasket	20	decorations	wastebasket	prop_C	Container: open, fill and take out (VotvInventory.Open, VotvPropUse)	no
+beercrate_oc	30	storage	beercrate_oc	prop_openContainer_C	Container: open, fill and take out (VotvInventory.Open, VotvPropUse)	no
+plunger	25	misc	plunger	prop_plunger_C	Melee swing (VotvTools.UseMeleeTool), no other function	no
+carkeys	150	essentials	carkeys	prop_carKeys_C	Plain physics prop: grab, carry, stash	no
+tableclocks	200	decorations	tableclocks	prop_tableclock_C	Plain physics prop: grab, carry, stash	no
+wallclocks	100	decorations	wallclocks	prop_wallclock_C	Plain physics prop: grab, carry, stash	no
+tvremote	100	tools	tvremote	prop_tvremote_C	Plain physics prop: grab, carry, stash	no
+tvErie	300	machines	tvErie	prop_tv2_erie_C	Plain physics prop: grab, carry, stash	no
+neon_0	350	decorations	neon_0	prop_neonSign_0_C	Plain physics prop: grab, carry, stash	no
+neon_1	300	decorations	neon_1	prop_neonSign_1_C	Plain physics prop: grab, carry, stash	no
+neon_2	200	decorations	neon_2	prop_neonSign_2_C	Plain physics prop: grab, carry, stash	no
+neon_3	200	decorations	neon_3	prop_neonSign_3_C	Plain physics prop: grab, carry, stash	no
+neon_4	250	decorations	neon_4	prop_neonSign_4_C	Plain physics prop: grab, carry, stash	no
+neon_5	300	decorations	neon_5	prop_neonSign_5_C	Plain physics prop: grab, carry, stash	no
+neon_6	350	decorations	neon_6	prop_neonSign_6_C	Plain physics prop: grab, carry, stash	no
+neon_7	500	decorations	neon_7	prop_neonSign_7_C	Plain physics prop: grab, carry, stash	no
+neon_8	300	decorations	neon_8	prop_neonSign_vs_C	Plain physics prop: grab, carry, stash	no
+goose	69	decorations	goose	prop_goose_C	Plain physics prop: grab, carry, stash; breaks with damage and drops gibs (list_breakableProps, VotvBreakable)	no
+partydemon	69	decorations	partydemon	prop_partydemon_C	Plain physics prop: grab, carry, stash	no
+cigar	500	misc	cigar	prop_cigar_C	Smokable (VotvEffects.Smokable)	no
+ashtray	40	decorations	ashtray	prop_C	Plain physics prop: grab, carry, stash	no
+saltrocket	300	misc	saltrocket	prop_saltrocket_C	Plain physics prop: grab, carry, stash; breaks with damage and drops gibs (list_breakableProps, VotvBreakable)	no
+kerfsp_0	300	misc	kerfsp_0	prop_C	Desk or ATV module (VotvTools.UseModule, VotvModuleSlot, VotvAtv)	no
+kerfsp_1	25	misc	kerfsp_1	prop_C	Plain physics prop: grab, carry, stash	no
+kerfsp_2	20	misc	kerfsp_2	prop_C	Plain physics prop: grab, carry, stash	no
+glue_0	50	misc	glue_0	prop_glue1_C	Plain physics prop: grab, carry, stash	no
+trampoline	400	misc	trampoline	prop_trampoline_C	Plain physics prop: grab, carry, stash	no
+hacksaw	300	tools	hacksaw	prop_hacksaw_C	Melee swing (VotvTools.UseMeleeTool), no other function	no
+hotdog	80	food	hotdog	prop_food_hotdog_C	Edible: LMB eats (VotvTools.Eat, VotvSurvival bites, trash left behind)	no
+steak_r	80	food	steak_r	prop_cookingFood_rawSteak_C	Edible: LMB eats (VotvTools.Eat, VotvSurvival bites, trash left behind)	no
+flour	25	food	flour	prop_flour_C	Plain physics prop: grab, carry, stash; breaks with damage and drops gibs (list_breakableProps, VotvBreakable)	no
+fannypack	500	storage	fannypack	prop_equipment_fannypack_C	Wearable (VotvEquipment.IsWearable / Equip)	no
+scrapbox	55	storage	scrapbox	prop_openContainer_scrapbox_C	Container: open, fill and take out (VotvInventory.Open, VotvPropUse)	no
+cuttingboard	50	misc	cuttingboard	prop_workbench_cuttingboard_C	Plain physics prop: grab, carry, stash	no
+candle	20	seasonal	candle	prop_candle_C	Plain physics prop: grab, carry, stash	no
+witch_hat	100	seasonal	witch_hat	prop_equipment_witchhat_C	Wearable (VotvEquipment.IsWearable / Equip)	no
+witch_cauldron	200	seasonal	witch_cauldron	prop_C	Plain physics prop: grab, carry, stash	no
+witch_broom_0	9001	seasonal	witch_broom_0	prop_broomspawner_C	Plain physics prop: grab, carry, stash	no
+cookingbook	100	essentials	cookingbook	prop_ucookingBook_C	Readable (VotvInventory.Read)	no
+ghostprop_0	70	seasonal	ghostprop_0	prop_C	Plain physics prop: grab, carry, stash	no
+ghostprop_1	70	seasonal	ghostprop_1	prop_C	Hand light / glowstick (VotvTools.ToggleHandLight)	no
+sLantern_0	150	seasonal	sLantern_0	prop_slampBase_C	Plain physics prop: grab, carry, stash	no
+sLantern_1	300	seasonal	sLantern_1	prop_spookylight_C	Plain physics prop: grab, carry, stash	no
+compass	90	essentials	compass	prop_equipment_compass_C	Wearable (VotvEquipment.IsWearable / Equip)	no
+flashlight	70	essentials	flashlight	prop_equipment_flashlight_C	Wearable (VotvEquipment.IsWearable / Equip)	no
+glasses	50	essentials	glasses	prop_equipment_glasses_C	Wearable (VotvEquipment.IsWearable / Equip)	no
+rake	500	tools	rake	prop_rake_C	Plain physics prop: grab, carry, stash	no
+watches	400	decorations	watches	prop_equipment_watches_C	Wearable (VotvEquipment.IsWearable / Equip)	no
+hose	50	misc	hose	prop_hose_C	Plain physics prop: grab, carry, stash	no
+sprinkler	200	misc	sprinkler	prop_sprinkler_C	Plain physics prop: grab, carry, stash	no
+faucet	100	misc	faucet	prop_faucet_C	Plain physics prop: grab, carry, stash	no
+printcam	600	tools	printcam	prop_digcam_print_C	Plain physics prop: grab, carry, stash	no
+ppie	100	seasonal	ppie	prop_pumpkinpie_C	Edible: LMB eats (VotvTools.Eat, VotvSurvival bites, trash left behind)	no
+kerfbowlY_e	20	seasonal	kerfbowlY_e	prop_C	Plain physics prop: grab, carry, stash	no
+kerfbowlY_f	20	seasonal	kerfbowlY_f	prop_C	Plain physics prop: grab, carry, stash	no
+kerfbowlB_e	20	seasonal	kerfbowlB_e	prop_C	Plain physics prop: grab, carry, stash	no
+kerfbowlB_f	20	seasonal	kerfbowlB_f	prop_C	Plain physics prop: grab, carry, stash	no
+blueprint_emf	300	upgrades	blueprint_emf	prop_blueprint_emf_C	Readable (VotvInventory.Read)	no
+blueprint_geiger	400	upgrades	blueprint_geiger	prop_blueprint_geiger_C	Readable (VotvInventory.Read)	no
+globeS	60	decorations	globeS	prop_globe_C	Plain physics prop: grab, carry, stash	no
+globeL	250	decorations	globeL	prop_globe_L_C	Plain physics prop: grab, carry, stash	no
+rollingpin	45	food	rollingpin	prop_rollingpin_C	Plain physics prop: grab, carry, stash	no
+breadmold	50	food	breadmold	prop_breadmold_C	Plain physics prop: grab, carry, stash	no
+compostB	100	misc	compostB	prop_compostBucket_C	none (plain prop, accidental melee swing)	yes
+totge	100	decorations	totge	prop_C	Plain physics prop: grab, carry, stash	no
+blueprint_beebox	200	upgrades	blueprint_beebox	prop_blueprint_beebox_C	Readable (VotvInventory.Read)	no
+bakingtray	45	food	bakingtray	prop_bakingtray_C	Plain physics prop: grab, carry, stash	no
+butter_c	120	seasonal	butter_c	prop_butterchurn_C	Plain physics prop: grab, carry, stash	no
+milk_n	50	food	milk_n	prop_snack_milk_C	Edible: LMB eats (VotvTools.Eat, VotvSurvival bites, trash left behind)	no
+torch	40	seasonal	torch	prop_torch_C	Plain physics prop: grab, carry, stash	no
+torch_h	35	seasonal	torch_h	prop_torchHolder_C	Plain physics prop: grab, carry, stash	no
+woolboot	40	seasonal	woolboot	prop_container_wboot_C	Container: open, fill and take out (VotvInventory.Open, VotvPropUse)	no
+shitlog	500	seasonal	shitlog	prop_shitlog_C	Plain physics prop: grab, carry, stash	no
+tWreath	30	seasonal	tWreath	prop_wreath_C	Plain physics prop: grab, carry, stash	no
+cw_wreath	20	seasonal	cw_wreath	prop_C	Plain physics prop: grab, carry, stash	no
+cw_2candle	25	seasonal	cw_2candle	prop_cwreath_2candles_C	Plain physics prop: grab, carry, stash	no
+cw_3candle	30	seasonal	cw_3candle	prop_cwreath_3candles_C	Plain physics prop: grab, carry, stash	no
+cw_full	35	seasonal	cw_full	prop_cwreath_full_C	Plain physics prop: grab, carry, stash	no
+blueprint_metaldetec	350	upgrades	blueprint_metaldetec	prop_blueprint_metaldetec_C	Readable (VotvInventory.Read)	no
+xmaslights	100	seasonal	xmaslights	prop_xmaslights_C	Plain physics prop: grab, carry, stash	no
+xmaslights_0	100	seasonal	xmaslights_0	prop_xmaslights_nolight_C	Plain physics prop: grab, carry, stash	no
+krampushat	200	misc	krampushat	prop_equipment_krampushat_C	Wearable (VotvEquipment.IsWearable / Equip)	no
+pigeon	100	seasonal	pigeon	prop_pigeon_C	Plain physics prop: grab, carry, stash	no
+cleanjar	25	misc	cleanjar	prop_cleanjar_C	Plain physics prop: grab, carry, stash	no
+sugar	100	food	sugar	prop_sugar_C	Plain physics prop: grab, carry, stash	no
+flashlight_c	400	essentials	flashlight_c	prop_equipment_flashlight_c_C	Wearable (VotvEquipment.IsWearable / Equip)	no
+mittens	100	food	mittens	prop_equipment_mittens_C	Wearable (VotvEquipment.IsWearable / Equip)	no
+printer_d	400	machines	printer_d	3dPrinter_desktop_C	none (plain prop)	yes
+cardbbox	20	storage	cardbbox	prop_container_cardboardBox2_C	Container: open, fill and take out (VotvInventory.Open, VotvPropUse); breaks with damage and drops gibs (list_breakableProps, VotvBreakable)	no
+smokedetec	100	machines	smokedetec	prop_smokeDetec_C	Melee swing (VotvTools.UseMeleeTool), no other function	no
+kerfoout_maid	250	misc	kerfoout_maid	prop_equipment_maid_C	Wearable (VotvEquipment.IsWearable / Equip)	no
+bandage	35	essentials	bandage	prop_bandageBag_C	Heals (VotvSurvival.Medical, VotvTools.Primary)	no
+charhat	69	decorations	charhat	prop_equipment_charhat_C	Wearable (VotvEquipment.IsWearable / Equip)	no
+fueltank_0	300	storage	fueltank_0	prop_gascan_big_C	Gas can: refuels the ATV and the cremator valve (VotvTools.UseGasCan); breaks with damage and drops gibs (list_breakableProps, VotvBreakable)	no
+fueltank_1	50	storage	fueltank_1	prop_C	Plain physics prop: grab, carry, stash	no
+minitv	200	machines	minitv	prop_minitv_C	Plain physics prop: grab, carry, stash	no
+cinderblock	15	tools	cinderblock	prop_cinderblock_C	Plain physics prop: grab, carry, stash	no
+berd	69	decorations	berd	prop_berd_C	Plain physics prop: grab, carry, stash	no
+gclock	400	decorations	gclock	prop_gclock_C	Plain physics prop: grab, carry, stash	no
+rastabanana	400	decorations	rastabanana	prop_rastabanana_C	Edible: LMB eats (VotvTools.Eat, VotvSurvival bites, trash left behind)	no
+plasticplantS_0	20	decorations	plasticplantS_0	prop_C	Plain physics prop: grab, carry, stash	no
+plasticplantS_1	20	decorations	plasticplantS_1	prop_C	Plain physics prop: grab, carry, stash	no
+plasticplantM_0	30	decorations	plasticplantM_0	prop_C	Plain physics prop: grab, carry, stash	no
+plasticplantL_0	40	decorations	plasticplantL_0	prop_C	Plain physics prop: grab, carry, stash	no
+motionlight	140	decorations	motionlight	prop_motionLight_C	Plain physics prop: grab, carry, stash	no
+medkitbox	80	storage	medkitbox	prop_wallMedkitBox_C	Plain physics prop: grab, carry, stash	no
+uvlight	150	machines	uvlight	prop_uvlight_C	Plain physics prop: grab, carry, stash	no
+biglight	950	essentials	biglight	prop_equipment_flashlight_b_C	Wearable (VotvEquipment.IsWearable / Equip)	no
+whiteboard	100	decorations	whiteboard	prop_whiteboard_C	Plain physics prop: grab, carry, stash	no
+wb_pen_0	15	tools	wb_pen_0	prop_wbPen_R_C	Plain physics prop: grab, carry, stash	no
+wb_pen_1	15	tools	wb_pen_1	prop_wbPen_G_C	Plain physics prop: grab, carry, stash	no
+wb_pen_2	15	tools	wb_pen_2	prop_wbPen_B_C	Plain physics prop: grab, carry, stash	no
+wb_pen_3	15	tools	wb_pen_3	prop_wbPen_Bl_C	Plain physics prop: grab, carry, stash	no
+wb_wiper	25	tools	wb_wiper	prop_wbPen_er_C	Plain physics prop: grab, carry, stash	no
+samplush	69	decorations	samplush	prop_samplush_C	Plain physics prop: grab, carry, stash	no
+minioven	500	machines	minioven	prop_minioven_C	Plain physics prop: grab, carry, stash	no
+seedp_foliage_bush_0	25	misc	seedp_foliage_bush_0	prop_seed_C	Seed pack: plants into a VotvFarmPot or outdoor soil (VotvFarmPot.ResolveSeed, VotvTools.UseSpecialHeld)	no
+seedp_foliage_bush_1	25	misc	seedp_foliage_bush_1	prop_seed_C	Seed pack: plants into a VotvFarmPot or outdoor soil (VotvFarmPot.ResolveSeed, VotvTools.UseSpecialHeld)	no
+seedp_foliage_bush_2	25	misc	seedp_foliage_bush_2	prop_seed_C	Seed pack: plants into a VotvFarmPot or outdoor soil (VotvFarmPot.ResolveSeed, VotvTools.UseSpecialHeld)	no
+seedp_foliage_bush_3	25	misc	seedp_foliage_bush_3	prop_seed_C	Seed pack: plants into a VotvFarmPot or outdoor soil (VotvFarmPot.ResolveSeed, VotvTools.UseSpecialHeld)	no
+seedp_foliage_bush_4	25	misc	seedp_foliage_bush_4	prop_seed_C	Seed pack: plants into a VotvFarmPot or outdoor soil (VotvFarmPot.ResolveSeed, VotvTools.UseSpecialHeld)	no
+seedp_foliage_bush_5	25	misc	seedp_foliage_bush_5	prop_seed_C	Seed pack: plants into a VotvFarmPot or outdoor soil (VotvFarmPot.ResolveSeed, VotvTools.UseSpecialHeld)	no
+seedp_foliage_bush_6	25	misc	seedp_foliage_bush_6	prop_seed_C	Seed pack: plants into a VotvFarmPot or outdoor soil (VotvFarmPot.ResolveSeed, VotvTools.UseSpecialHeld)	no
+seedp_foliage_bush_7	25	misc	seedp_foliage_bush_7	prop_seed_C	Seed pack: plants into a VotvFarmPot or outdoor soil (VotvFarmPot.ResolveSeed, VotvTools.UseSpecialHeld)	no
+seedp_foliage_bush_8	25	misc	seedp_foliage_bush_8	prop_seed_C	Seed pack: plants into a VotvFarmPot or outdoor soil (VotvFarmPot.ResolveSeed, VotvTools.UseSpecialHeld)	no
+seedp_foliage_bush_9	25	misc	seedp_foliage_bush_9	prop_seed_C	Seed pack: plants into a VotvFarmPot or outdoor soil (VotvFarmPot.ResolveSeed, VotvTools.UseSpecialHeld)	no
+seedp_foliage_bush_10	25	misc	seedp_foliage_bush_10	prop_seed_C	Seed pack: plants into a VotvFarmPot or outdoor soil (VotvFarmPot.ResolveSeed, VotvTools.UseSpecialHeld)	no
+seedp_foliage_bush_11	25	misc	seedp_foliage_bush_11	prop_seed_C	Seed pack: plants into a VotvFarmPot or outdoor soil (VotvFarmPot.ResolveSeed, VotvTools.UseSpecialHeld)	no
+seedp_foliage_bush_12	25	misc	seedp_foliage_bush_12	prop_seed_C	Seed pack: plants into a VotvFarmPot or outdoor soil (VotvFarmPot.ResolveSeed, VotvTools.UseSpecialHeld)	no
+seedp_foliage_bush_13	25	misc	seedp_foliage_bush_13	prop_seed_C	Seed pack: plants into a VotvFarmPot or outdoor soil (VotvFarmPot.ResolveSeed, VotvTools.UseSpecialHeld)	no
+seedp_foliage_bush_14	25	misc	seedp_foliage_bush_14	prop_seed_C	Seed pack: plants into a VotvFarmPot or outdoor soil (VotvFarmPot.ResolveSeed, VotvTools.UseSpecialHeld)	no
+seedp_foliage_bush_15	25	misc	seedp_foliage_bush_15	prop_seed_C	Seed pack: plants into a VotvFarmPot or outdoor soil (VotvFarmPot.ResolveSeed, VotvTools.UseSpecialHeld)	no
+seedp_foliage_bush_16	25	misc	seedp_foliage_bush_16	prop_seed_C	Seed pack: plants into a VotvFarmPot or outdoor soil (VotvFarmPot.ResolveSeed, VotvTools.UseSpecialHeld)	no
+seedp_foliage_bush_17	25	misc	seedp_foliage_bush_17	prop_seed_C	Seed pack: plants into a VotvFarmPot or outdoor soil (VotvFarmPot.ResolveSeed, VotvTools.UseSpecialHeld)	no
+seedp_foliage_bush_18	25	misc	seedp_foliage_bush_18	prop_seed_C	Seed pack: plants into a VotvFarmPot or outdoor soil (VotvFarmPot.ResolveSeed, VotvTools.UseSpecialHeld)	no
+seedp_foliage_flower_0	20	misc	seedp_foliage_flower_0	prop_seed_C	Seed pack: plants into a VotvFarmPot or outdoor soil (VotvFarmPot.ResolveSeed, VotvTools.UseSpecialHeld)	no
+seedp_foliage_flower_1	20	misc	seedp_foliage_flower_1	prop_seed_C	Seed pack: plants into a VotvFarmPot or outdoor soil (VotvFarmPot.ResolveSeed, VotvTools.UseSpecialHeld)	no
+seedp_foliage_flower_2	20	misc	seedp_foliage_flower_2	prop_seed_C	Seed pack: plants into a VotvFarmPot or outdoor soil (VotvFarmPot.ResolveSeed, VotvTools.UseSpecialHeld)	no
+seedp_foliage_flower_3	20	misc	seedp_foliage_flower_3	prop_seed_C	Seed pack: plants into a VotvFarmPot or outdoor soil (VotvFarmPot.ResolveSeed, VotvTools.UseSpecialHeld)	no
+seedp_foliage_flower_4	20	misc	seedp_foliage_flower_4	prop_seed_C	Seed pack: plants into a VotvFarmPot or outdoor soil (VotvFarmPot.ResolveSeed, VotvTools.UseSpecialHeld)	no
+seedp_foliage_flower_5	20	misc	seedp_foliage_flower_5	prop_seed_C	Seed pack: plants into a VotvFarmPot or outdoor soil (VotvFarmPot.ResolveSeed, VotvTools.UseSpecialHeld)	no
+seedp_grass	5	misc	seedp_grass	prop_seed_C	Seed pack: plants into a VotvFarmPot or outdoor soil (VotvFarmPot.ResolveSeed, VotvTools.UseSpecialHeld)	no
+laptop_f	3000	machines	laptop_f	prop_portablePc_C	Plain physics prop: grab, carry, stash	no
+physmodule_autopol	120	upgrades	physmodule_autopol	prop_physModule_autopol_C	Desk or ATV module (VotvTools.UseModule, VotvModuleSlot, VotvAtv)	no
+physmodule_autosavesig	60	upgrades	physmodule_autosavesig	prop_physModule_autosavesig_C	Desk or ATV module (VotvTools.UseModule, VotvModuleSlot, VotvAtv)	no
+physmodule_autosig	135	upgrades	physmodule_autosig	prop_physModule_autosig_C	Desk or ATV module (VotvTools.UseModule, VotvModuleSlot, VotvAtv)	no
+physmodule_keyboard	300	upgrades	physmodule_keyboard	prop_physModule_keyboardremote_C	Desk or ATV module (VotvTools.UseModule, VotvModuleSlot, VotvAtv)	no
+physmodule_serveralert	75	upgrades	physmodule_serveralert	prop_physModule_serveralert_C	Desk or ATV module (VotvTools.UseModule, VotvModuleSlot, VotvAtv)	no
+physmodule_spectrogram	75	upgrades	physmodule_spectrogram	prop_physModule_spectrogram_C	Desk or ATV module (VotvTools.UseModule, VotvModuleSlot, VotvAtv)	no
+physmodule_stormfilter	225	upgrades	physmodule_stormfilter	prop_physModule_stormfilter_C	Desk or ATV module (VotvTools.UseModule, VotvModuleSlot, VotvAtv)	no
+atvup_lights	200	upgrades	atvup_lights	prop_atvUpgrade_bigLights_C	Desk or ATV module (VotvTools.UseModule, VotvModuleSlot, VotvAtv)	no
+atvup_bumper	500	upgrades	atvup_bumper	prop_atvUpgrade_bumper_C	Desk or ATV module (VotvTools.UseModule, VotvModuleSlot, VotvAtv)	no
+atvup_belt	500	upgrades	atvup_belt	prop_atvUpgrade_belt_C	Desk or ATV module (VotvTools.UseModule, VotvModuleSlot, VotvAtv)	no
+atvup_solar	1500	upgrades	atvup_solar	prop_atvUpgrade_solar_C	Desk or ATV module (VotvTools.UseModule, VotvModuleSlot, VotvAtv)	no
+atvup_container	350	upgrades	atvup_container	prop_atvUpgrade_container_C	Desk or ATV module (VotvTools.UseModule, VotvModuleSlot, VotvAtv)	no
+atvup_floaties	700	upgrades	atvup_floaties	prop_atvUpgrade_floaties_C	Desk or ATV module (VotvTools.UseModule, VotvModuleSlot, VotvAtv)	no
+atvup_map	300	upgrades	atvup_map	prop_atvUpgrade_map_C	Desk or ATV module (VotvTools.UseModule, VotvModuleSlot, VotvAtv)	no
+atvup_radio	150	upgrades	atvup_radio	prop_atvUpgrade_radio_C	Desk or ATV module (VotvTools.UseModule, VotvModuleSlot, VotvAtv)	no
+atvup_aircontrol	400	upgrades	atvup_aircontrol	prop_atvUpgrade_aircontrol_C	Desk or ATV module (VotvTools.UseModule, VotvModuleSlot, VotvAtv)	no
+atvup_chargedEngine	450	upgrades	atvup_chargedEngine	prop_atvUpgrade_overchargedEngine_C	Desk or ATV module (VotvTools.UseModule, VotvModuleSlot, VotvAtv)	no
+atvwheel	200	upgrades	atvwheel	prop_atvWheel_C	Plain physics prop: grab, carry, stash	no
+atvcarbattery	200	upgrades	atvcarbattery	prop_atvcarbattery_C	Plain physics prop: grab, carry, stash	no
+vidcam_0	100	tools	vidcam_0	prop_vidcam_low_C	Plain physics prop: grab, carry, stash	no
+vidcam_1	400	tools	vidcam_1	prop_vidcam_mid_C	Plain physics prop: grab, carry, stash	no
+vidcam_2	1200	tools	vidcam_2	prop_vidcam_high_C	Plain physics prop: grab, carry, stash	no
+vidcamTripod	150	tools	vidcamTripod	prop_vidcamTripod_C	Plain physics prop: grab, carry, stash	no
+tool_gw	80	tools	tool_gw	prop_weldertool_C	Melee swing (VotvTools.UseMeleeTool), no other function	no
+tool_h	40	tools	tool_h	prop_hammer_C	Hammer (VotvTools.UseHammer: nails, melee)	no
+tool_w	45	tools	tool_w	prop_wrenchtool_C	Wrench / power tool for back panels (VotvTools.UseWrench)	no
+tool_sc	50	tools	tool_sc	prop_screwdriver_C	Melee swing (VotvTools.UseMeleeTool), no other function	no
+tool_wm	60	tools	tool_wm	prop_equipment_weldMask_C	Wearable (VotvEquipment.IsWearable / Equip)	no
+reel_0	20	essentials	reel_0	prop_reel_small_C	Log tape reel (VotvItemKind.LogTape, VotvTapeUnit)	no
+reel_1	20	essentials	reel_1	prop_reel_big_C	Log tape reel (VotvItemKind.LogTape, VotvTapeUnit)	no
+reelcase_0	10	essentials	reelcase_0	prop_reelbox_C	Plain physics prop: grab, carry, stash	no
+reelcase_1	5	essentials	reelcase_1	prop_C	Plain physics prop: grab, carry, stash	no
+floppy_0	10	essentials	floppy_0	prop_floppyDisc_R_C	Floppy disc with data (VotvFloppy via AttachKind)	no
+floppy_1	10	essentials	floppy_1	prop_floppyDisc_G_C	Floppy disc with data (VotvFloppy via AttachKind)	no
+floppy_2	10	essentials	floppy_2	prop_floppyDisc_Y_C	Floppy disc with data (VotvFloppy via AttachKind)	no
+floppy_4	25	essentials	floppy_4	prop_floppyDisc_Wh_C	Floppy disc with data (VotvFloppy via AttachKind)	no
+floppy_5	50	essentials	floppy_5	prop_floppyDisc_B_C	Floppy disc with data (VotvFloppy via AttachKind)	no
+floppyBox	90	essentials	floppyBox	prop_floppyBox_C	Drive item (VotvComputer / drive slots)	no
+cubicle	100	decorations	cubicle	prop_cubicle_C	Plain physics prop: grab, carry, stash; breaks with damage and drops gibs (list_breakableProps, VotvBreakable)	no
+ut_spatula	100	tools	ut_spatula	prop_spatula_C	Plain physics prop: grab, carry, stash	no
+fuse	40	essentials	fuse	prop_fuse_C	Fuse for the breaker boxes (VotvItemKind.Fuse)	no
+cement	40	misc	cement	prop_cementBag_C	Plain physics prop: grab, carry, stash	no
+serverUpg_1	25	upgrades	serverUpg_1	prop_serverUpg_1_C	Plain physics prop: grab, carry, stash	no
+transformerUpgrade	125	upgrades	transformerUpgrade	prop_transformerUpgrade_C	Desk or ATV module (VotvTools.UseModule, VotvModuleSlot, VotvAtv)	no
+physmodule_tapecompress	400	upgrades	physmodule_tapecompress	prop_physModule_tapeCompression_C	Desk or ATV module (VotvTools.UseModule, VotvModuleSlot, VotvAtv)	no
+physmodule_lightning	350	upgrades	physmodule_lightning	prop_physModule_lightning_C	Desk or ATV module (VotvTools.UseModule, VotvModuleSlot, VotvAtv)	no
+physmodule_radarColors	100	upgrades	physmodule_radarColors	prop_physModule_radarColors_C	Desk or ATV module (VotvTools.UseModule, VotvModuleSlot, VotvAtv)	no
+physmodule_radarAlarm	100	upgrades	physmodule_radarAlarm	prop_physModule_radarAlarm_C	Desk or ATV module (VotvTools.UseModule, VotvModuleSlot, VotvAtv)	no
+physmodule_radarRadius	200	upgrades	physmodule_radarRadius	prop_physModule_radarRadius_C	Desk or ATV module (VotvTools.UseModule, VotvModuleSlot, VotvAtv)	no
+physmodule_radarTracking	250	upgrades	physmodule_radarTracking	prop_physModule_radarTracking_C	Desk or ATV module (VotvTools.UseModule, VotvModuleSlot, VotvAtv)	no
+physmodule_radarRadial	200	upgrades	physmodule_radarRadial	prop_physModule_radarRadial_C	Desk or ATV module (VotvTools.UseModule, VotvModuleSlot, VotvAtv)	no
+physmodule_coordVis	150	upgrades	physmodule_coordVis	prop_physModule_coordTriVis_C	Desk or ATV module (VotvTools.UseModule, VotvModuleSlot, VotvAtv)	no
+hallplush_bat	70	seasonal	hallplush_bat	prop_C	Plain physics prop: grab, carry, stash	no
+hallplush_corn	70	seasonal	hallplush_corn	prop_C	Plain physics prop: grab, carry, stash	no
+hallplush_kel	80	seasonal	hallplush_kel	prop_glowstick_kelj_C	Hand light / glowstick (VotvTools.ToggleHandLight)	no
+jacko_1	70	seasonal	jacko_1	prop_jacko_C	Plain physics prop: grab, carry, stash	no
+jacko_0	70	seasonal	jacko_0	prop_jacko_C	Plain physics prop: grab, carry, stash	no
+jacko_2	70	seasonal	jacko_2	prop_jacko_C	Plain physics prop: grab, carry, stash	no
+jacko_3	70	seasonal	jacko_3	prop_jacko_C	Plain physics prop: grab, carry, stash	no
+jacko_4	70	seasonal	jacko_4	prop_jacko_C	Plain physics prop: grab, carry, stash	no
+jacko_5	70	seasonal	jacko_5	prop_jacko_C	Plain physics prop: grab, carry, stash	no
+monika	69	decorations	monika	prop_monikaPlush_C	Plain physics prop: grab, carry, stash	no
+copperwire	80	tools	copperwire	prop_copperwire_C	Plain physics prop: grab, carry, stash	no
+ducttape	12	tools	ducttape	prop_ducttape_C	Plain physics prop: grab, carry, stash	no
+office_tape	30	tools	office_tape	prop_officetape_C	Plain physics prop: grab, carry, stash	no
+carbatteryCharger	1000	machines	carbatteryCharger	prop_carBatteryCharger_C	none (plain prop)	yes
+wallfoam	30	decorations	wallfoam	prop_wallfoam_C	Aimed at a grime_crack decal it removes it (VotvTools.UseSpecialHeld); VotV's wallfixer mends customWall_C, not decals	no
+atvup_alternator	200	upgrades	atvup_alternator	prop_atvUpgrade_alternator_C	Desk or ATV module (VotvTools.UseModule, VotvModuleSlot, VotvAtv)	no
+svenskfisk	50	decorations	svenskfisk	prop_C	Plain physics prop: grab, carry, stash	no
+sled	150	seasonal	sled	prop_sled_C	Plain physics prop: grab, carry, stash; breaks with damage and drops gibs (list_breakableProps, VotvBreakable)	no
+headphones	100	misc	headphones	prop_equipment_headphones_C	Wearable (VotvEquipment.IsWearable / Equip)	no
+cubicleW_0	20	decorations	cubicleW_0	prop_officeCubicleWall_straight_C	Plain physics prop: grab, carry, stash; breaks with damage and drops gibs (list_breakableProps, VotvBreakable)	no
+cubicleW_1	20	decorations	cubicleW_1	prop_officeCubicleWall_cornerL_C	Plain physics prop: grab, carry, stash; breaks with damage and drops gibs (list_breakableProps, VotvBreakable)	no
+cubicleW_2	20	decorations	cubicleW_2	prop_officeCubicleWall_cornerR_C	Plain physics prop: grab, carry, stash; breaks with damage and drops gibs (list_breakableProps, VotvBreakable)	no
+basket	20	seasonal	basket	prop_openContainer_easterbasket_C	Container: open, fill and take out (VotvInventory.Open, VotvPropUse)	no
+bunnyears	50	seasonal	bunnyears	prop_equipment_bunnyears_C	Wearable (VotvEquipment.IsWearable / Equip)	no
+crossbun	30	seasonal	crossbun	prop_food_C	Edible: LMB eats (VotvTools.Eat, VotvSurvival bites, trash left behind)	no
+eastercake	45	seasonal	eastercake	prop_food_C	Edible: LMB eats (VotvTools.Eat, VotvSurvival bites, trash left behind)	no
+moai_xs	10	seasonal	moai_xs	prop_C	Plain physics prop: grab, carry, stash	no
+moai_s	15	seasonal	moai_s	prop_C	Plain physics prop: grab, carry, stash	no
+moai_m	30	seasonal	moai_m	prop_C	Plain physics prop: grab, carry, stash	no
+moai_l	50	seasonal	moai_l	prop_C	Plain physics prop: grab, carry, stash	no
+bunnydoll	60	seasonal	bunnydoll	ragdoll_bunnydoll_C	Plain physics prop: grab, carry, stash	no
+easteregg_1	10	seasonal	easteregg_1	prop_easteregg_C	Edible: LMB eats (VotvTools.Eat, VotvSurvival bites, trash left behind)	no
+easteregg_2	10	seasonal	easteregg_2	prop_easteregg_C	Edible: LMB eats (VotvTools.Eat, VotvSurvival bites, trash left behind)	no
+easteregg_3	10	seasonal	easteregg_3	prop_easteregg_C	Edible: LMB eats (VotvTools.Eat, VotvSurvival bites, trash left behind)	no
+easteregg_4	10	seasonal	easteregg_4	prop_easteregg_C	Edible: LMB eats (VotvTools.Eat, VotvSurvival bites, trash left behind)	no
+easteregg_5	10	seasonal	easteregg_5	prop_easteregg_C	Edible: LMB eats (VotvTools.Eat, VotvSurvival bites, trash left behind)	no
+easteregg_6	10	seasonal	easteregg_6	prop_easteregg_C	Edible: LMB eats (VotvTools.Eat, VotvSurvival bites, trash left behind)	no
+easteregg_7	10	seasonal	easteregg_7	prop_easteregg_C	Edible: LMB eats (VotvTools.Eat, VotvSurvival bites, trash left behind)	no
+easteregg_8	10	seasonal	easteregg_8	prop_easteregg_C	Edible: LMB eats (VotvTools.Eat, VotvSurvival bites, trash left behind)	no
+easteregg_9	10	seasonal	easteregg_9	prop_easteregg_C	Edible: LMB eats (VotvTools.Eat, VotvSurvival bites, trash left behind)	no
+easteregg_10	10	seasonal	easteregg_10	prop_easteregg_C	Edible: LMB eats (VotvTools.Eat, VotvSurvival bites, trash left behind)	no
+easteregg_11	10	seasonal	easteregg_11	prop_easteregg_C	Edible: LMB eats (VotvTools.Eat, VotvSurvival bites, trash left behind)	no
+easteregg_12	10	seasonal	easteregg_12	prop_easteregg_C	Edible: LMB eats (VotvTools.Eat, VotvSurvival bites, trash left behind)	no
+carrot	20	food	carrot	prop_carrot_C	Edible: LMB eats (VotvTools.Eat, VotvSurvival bites, trash left behind)	no

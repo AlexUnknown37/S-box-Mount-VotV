@@ -1,6 +1,7 @@
 using System;
 using Sandbox.UI;
 using Sandbox.UI.Construct;
+using Votv.Unreal;
 
 namespace Votv;
 
@@ -8,6 +9,8 @@ namespace Votv;
 public sealed partial class VotvBunkerHatch : Sandbox.Internal.IUpdateSubscriber { }
 public sealed partial class VotvWindTurbine : Sandbox.Internal.IUpdateSubscriber { }
 public sealed partial class VotvAlarmLamp : Sandbox.Internal.IUpdateSubscriber { }
+public sealed partial class VotvGarbageBin : Sandbox.Internal.IFixedUpdateSubscriber { }
+public sealed partial class VotvSafe : Sandbox.Internal.IUpdateSubscriber { }
 #endif
 
 /// <summary>VotV's <c>atm_C</c>: withdraw physical cash (<c>physmoney</c>) or check/deposit shared points.</summary>
@@ -135,119 +138,203 @@ public sealed class VotvAtm : Component, Component.IPressable
 }
 
 /// <summary>
-/// VotV's <c>prop_safe_C</c> combination dial lock: players crack the 3-number combination by listening for the
-/// heavier click on each tumbler before the safe's container opens.
+/// VotV's <c>prop_safe_C</c> and its child <c>prop_safeDoor_C</c> (docs/safe.md). Use on the locked door
+/// (<see cref="VotvHingeProp.Safe"/>) opens ui_safe; each wheel notch (or arrow key) turns the dial one number, and turning
+/// back the other way enters the number shown. The right eight digits unlock the door and spawn @objects in the spawnbox.
+/// The host keeps the password and the dial (<see cref="SafeDial"/>) and tells only the turning player what VotV lets them hear.
 /// </summary>
-[Title( "VotV Safe Lock" ), Category( "Voices of the Void" ), Icon( "lock" )]
-public sealed class VotvSafe : Component, Component.IPressable
+[Title( "VotV Safe" ), Category( "Voices of the Void" ), Icon( "lock" )]
+public sealed partial class VotvSafe : Component
 {
 	public const string ModalKind = "safe";
+	const string Widget = "/Game/umg/interfaces/ui_safe";
+	const string Tick = "/Game/audio/effects/tick1";
 
 #pragma warning disable CS0618
-	[Sync( SyncFlags.FromHost | VotvSyncFlags.Poll )] public bool Unlocked { get; set; }
+	/// <summary>prop_safe @locked; the door reads it (updLock copies it to the door's @locked).</summary>
+	[Sync( SyncFlags.FromHost | VotvSyncFlags.Poll )] public bool Locked { get; set; } = true;
 #pragma warning restore CS0618
 
-	readonly int[] _combo = { 3, 7, 2 };
-	int _stage, _dial, _entered;
+	/// <summary>Host: prop_safe @password, never synced; empty rolls <see cref="SafeDial.NewPassword"/> (ReceiveBeginPlay).</summary>
+	public string Password { get; set; }
+	/// <summary>prop_safe @objects: the list_props rows opened() spawns.</summary>
+	public List<string> Objects { get; set; } = new();
+
+	/// <summary>The prop_safeDoor_C hung on it by the map, or null.</summary>
+	public VotvHingeProp Door => Scene.GetAllComponents<VotvHingeProp>().FirstOrDefault( h => h.Safe == this );
+
+	/// <summary>Host: the door's @number, @dir and @pass.</summary>
+	readonly SafeDial _dial = new();
+	VotvPlayerSystem _system;
+	UmgPanel _ui;
+	/// <summary>Since openAnim() started on this screen.</summary>
+	TimeSince? _opening;
+
+	bool Dialing => _ui is { IsValid: true } && _system.IsValid() && _system.ModalKind == ModalKind;
 
 	protected override void OnStart()
 	{
-		var h = Unreal.VotvCatalog.StableHash( GameObject.Name );
-		_combo[0] = (int)(Math.Abs( (long)h ) % 10);
-		_combo[1] = Math.Abs( h / 13 ) % 10;
-		_combo[2] = Math.Abs( h / 97 ) % 10;
-		if ( Networking.IsHost ) VotvInventory.EnsureMeta( GameObject ).ContainerLocked = !Unlocked;
+		if ( Networking.IsHost && string.IsNullOrEmpty( Password ) ) Password = SafeDial.NewPassword();
 	}
 
-	public Component.IPressable.Tooltip? GetTooltip( Component.IPressable.Event e ) =>
-		new( Unlocked ? "Open Safe" : "Crack Safe", Unlocked ? "lock_open" : "lock",
-			Unlocked ? "Safe unlocked · E to open" : "Turn dial and listen for the tumbler click" );
-
-	public bool Press( Component.IPressable.Event e )
+	/// <summary>actionOptionIndex(4) → ui_safe.enter(safe): opens the dial here, resets it on the host.</summary>
+	internal bool Enter()
 	{
-		if ( e.Source is not PlayerController { IsProxy: false } ) return false;
-		var system = Scene.GetAllComponents<VotvPlayerSystem>().FirstOrDefault();
-		if ( system is null ) return false;
-		if ( Unlocked )
+		_system = Scene.GetAllComponents<VotvPlayerSystem>().FirstOrDefault();
+		if ( _system is null ) return false;
+		_opening = null;
+		// The widget as built is enter()'s setScrollAngle() at number 0 and reset(): every text_num "0", img_numberPos at 0.
+		_system.OpenModal( ModalKind, root =>
 		{
-			VotvContainerUi.Open( system, VotvInventory.EnsureMeta( GameObject ) );
-			return true;
-		}
-		_stage = _dial = _entered = 0;
-		system.OpenModal( ModalKind, root => BuildUi( system, root ), () => !Unlocked && this.IsValid() );
+			_ui = UmgPanel.Load( Widget );
+			if ( _ui is not null ) root.AddChild( _ui );
+		}, () => this.IsValid() );
+		_system.Toast( "Use Mouse Wheel or Right and Left arrows" );
+		RequestEnter();
 		return true;
 	}
 
-	void BuildUi( VotvPlayerSystem system, Panel root )
+	protected override void OnUpdate()
 	{
-		var win = VotvUi.Window( root, "SAFE COMBINATION LOCK", system.CloseModal );
-		win.Add.Label( $"Tumbler {_stage + 1} of 3   ·   Current Dial: [ {_dial} ]", "head" );
-		win.Add.Label( "Step the dial until you feel/hear a heavier metallic click, then press SET TUMBLER.", "dim" );
-
-		win.Add.Label( _dial == _combo[_stage] ? "★ Heavy tumbler click felt!" : "Light tick...", _dial == _combo[_stage] ? "pause-sec" : "dim" );
-
-		var row = win.Add.Panel( "row" );
-		VotvUi.Button( row, "◀ Turn Left", () =>
+		if ( !Dialing ) return;
+		if ( _opening is { } since )
 		{
-			_dial = (_dial + 9) % 10;
-			VotvAudio.Play( _dial == _combo[_stage] ? "/Game/audio/effects/turnon" : "/Game/audio/effects/tick1", WorldPosition, _dial == _combo[_stage] ? .85f : .4f );
-			system.RebuildModal();
-		} );
-		VotvUi.Button( row, "Turn Right ▶", () =>
-		{
-			_dial = (_dial + 1) % 10;
-			VotvAudio.Play( _dial == _combo[_stage] ? "/Game/audio/effects/turnon" : "/Game/audio/effects/tick1", WorldPosition, _dial == _combo[_stage] ? .85f : .4f );
-			system.RebuildModal();
-		} );
-		VotvUi.Button( row, "SET TUMBLER", () =>
-		{
-			if ( _dial == _combo[_stage] )
-			{
-				_entered = _entered * 10 + _dial;
-				_stage++;
-				VotvAudio.PlayNetworked( "/Game/audio/effects/button_keypad_success", WorldPosition, .75f );
-				if ( _stage >= 3 )
-				{
-					RequestUnlock( _entered );
-					_stage = _entered = 0;
-					system.CloseModal();
-					return;
-				}
-			}
-			else
-			{
-				_stage = _entered = 0;
-				VotvAudio.PlayNetworked( "deny", WorldPosition, .6f );
-				system.Toast( "Wrong tumbler — lock reset!" );
-			}
-			system.RebuildModal();
-		} );
+			// openAnimationTL__UpdateFunc (@1381-@1513): both handles to Lerp(0, 360, a); __FinishedFunc (@1641): ui_safe.quit()
+			var angle = 360 * SafeDial.OpenAnim( since );
+			_ui.SetTransform( "canvas_handle", angleDeg: angle );
+			_ui.SetTransform( "canvas_handle_shadow", angleDeg: angle );
+			if ( since >= SafeDial.OpenAnimLength ) { _system.CloseModal(); return; }
+		}
+		// ui_safe.OnMouseWheel: delta > 0 scrollUp, < 0 scrollDown; OnKeyDown Right / Left: scrollUp / scrollDown.
+		// OnKeyUp Escape / Tab quit() is VotvPlayerSystem.UpdateModal's.
+		var wheel = Input.MouseWheel.y;
+		Input.MouseWheel = default;
+		for ( var i = 0; i < (int)MathF.Ceiling( MathF.Abs( wheel ) ); i++ ) RequestScroll( wheel > 0, true );
+		if ( Input.Keyboard.Pressed( "rightarrow" ) ) RequestScroll( true, false );
+		if ( Input.Keyboard.Pressed( "leftarrow" ) ) RequestScroll( false, false );
 	}
 
 	[Rpc.Host]
-	public void RequestUnlock( int combination )
+	public void RequestEnter()
 	{
 #if VOTV_TRUSTED
-		var method = Game.TypeLibrary.GetType<VotvSafe>()?.GetMethod( nameof( RequestUnlock ) );
-		if ( method == null ) { if ( Networking.IsHost ) HostUnlock( combination ); return; }
-		var wrapped = new WrappedMethod
-		{
-			Object = this, MethodIdentity = method.Identity, MethodName = nameof( RequestUnlock ), TypeName = typeof( VotvSafe ).FullName,
-			Attributes = new Attribute[] { new Rpc.HostAttribute() }, Resume = () => HostUnlock( combination )
-		};
-		__rpc_Wrapper( in wrapped, combination );
-#else
-		HostUnlock( combination );
+		if ( Relay( nameof( RequestEnter ), new Rpc.HostAttribute(), HostEnter ) ) return;
 #endif
+		HostEnter();
 	}
 
-	void HostUnlock( int combination )
+	void HostEnter()
 	{
-		if ( !Networking.IsHost || Unlocked || !VotvRpcGuard.CallerNear( Scene, WorldPosition, 240 )
-			|| combination != _combo[0] * 100 + _combo[1] * 10 + _combo[2] ) return;
-		Unlocked = true;
-		if ( GetComponent<VotvPropMeta>() is { } meta ) meta.ContainerLocked = false;
+		// actionOptionIndex @234: only while the safe is locked
+		if ( !Networking.IsHost || !Locked || !VotvRpcGuard.CallerNear( Scene, WorldPosition, 250 ) ) return;
+		_dial.Enter();
 	}
+
+	[Rpc.Host]
+	public void RequestScroll( bool up, bool wheel )
+	{
+#if VOTV_TRUSTED
+		if ( Relay( nameof( RequestScroll ), new Rpc.HostAttribute(), () => HostScroll( up, wheel ), up, wheel ) ) return;
+#endif
+		HostScroll( up, wheel );
+	}
+
+	void HostScroll( bool up, bool wheel )
+	{
+		if ( !Networking.IsHost || !VotvRpcGuard.CallerNear( Scene, WorldPosition, 250 ) ) return;
+		if ( string.IsNullOrEmpty( Password ) ) Password = SafeDial.NewPassword();
+		// The dial turns while locked, and through openAnim after the right code (ui_safe stays up, @pass already full).
+		if ( !Locked && _dial.Pass.Length < Password.Length ) return;
+		var step = _dial.Scroll( up, Password );
+		if ( step.HasFlag( SafeDial.Step.Opened ) ) Unlock();
+		// Only what VotV lets the turning player hear and see: the ticks, the digit count, reset or open.
+		var connection = VotvRpcGuard.Caller( Scene )?.Network.Owner;
+		if ( connection == null || connection == Connection.Local ) ShowTurn( _dial.Number, _dial.Pass.Length, (int)step, wheel );
+		else using ( Rpc.FilterInclude( connection ) ) Turned( _dial.Number, _dial.Pass.Length, (int)step, wheel );
+	}
+
+	[Rpc.Broadcast( NetFlags.HostOnly | NetFlags.Reliable )]
+	public void Turned( int number, int length, int step, bool wheel )
+	{
+#if VOTV_TRUSTED
+		if ( Relay( nameof( Turned ), new Rpc.BroadcastAttribute( NetFlags.HostOnly | NetFlags.Reliable ), () => ShowTurn( number, length, step, wheel ),
+			number, length, step, wheel ) ) return;
+#endif
+		ShowTurn( number, length, step, wheel );
+	}
+
+	/// <summary>The turning player's side of scrollUp / scrollDown, in VotV's order (all PlaySound2D).</summary>
+	void ShowTurn( int number, int length, int step, bool wheel )
+	{
+		if ( !Dialing ) return;
+		var s = (SafeDial.Step)step;
+		Play2D( Tick, .4f, 2 ); // tick_next
+		if ( s.HasFlag( SafeDial.Step.Committed ) )
+		{
+			if ( s.HasFlag( SafeDial.Step.Opened ) || s.HasFlag( SafeDial.Step.Reset ) )
+				for ( var i = 0; i < 8; i++ ) _ui.SetText( $"text_num_{i}", "0" ); // checkPass: ui_safe.reset()
+			if ( s.HasFlag( SafeDial.Step.Opened ) )
+			{
+				Play2D( "/Game/audio/sort/mechanicalssmaller4", .5f, 1.5f );
+				_opening = 0; // openAnim(): openAnimationTL.PlayFromStart
+				// soundOpen's key at 0: PlaySound2D(rozdoor, 1, 0); UE clamps pitch to its 0.4 minimum
+				Play2D( "/Game/audio/effects/rozdoor", 1, .4f );
+			}
+			if ( s.HasFlag( SafeDial.Step.Reset ) ) Play2D( "/Game/audio/sort/mechanicalssmaller2", .5f, 1.5f );
+			Play2D( "/Game/audio/sort/mechanicalssmaller1", .3f, 2 );
+			_ui.SetCanvasOffset( "img_numberPos", length * 50, 0 ); // setPos
+		}
+		if ( s.HasFlag( SafeDial.Step.Correct ) ) Play2D( Tick, .6f, 1.7f ); // tick_correct
+		// addNum: setNumber(len(pass), number) sets text_num_0..7 (none past 7)
+		if ( length < 8 ) _ui.SetText( $"text_num_{length}", number.ToString() );
+		if ( !wheel ) return;
+		// setScrollAngle (after the wheel only, not the arrow keys)
+		_ui.SetTransform( "canvas_scroll", angleDeg: number / 10f * 360 );
+		_ui.SetTransform( "canvas_scroll_shadow", angleDeg: number / 10f * 360 );
+	}
+
+	void Play2D( string sound, float volume, float pitch )
+	{
+		if ( VotvAudio.Play( sound, WorldPosition, volume, pitch ) is not { } handle ) return;
+		handle.SpacialBlend = 0;
+		handle.DistanceAttenuation = false;
+		handle.OcclusionEnabled = false;
+	}
+
+	/// <summary>checkPass @342-@411 and hacked @14-@39: locked = false, updLock() (the door reads <see cref="Locked"/>), opened().</summary>
+	void Unlock()
+	{
+		Locked = false;
+		// opened(): each @objects row at a random point of spawnbox ((0, 0, 58) ± (20, 16, 30) in actor space), actor rotation, scale 1
+		foreach ( var row in Objects ?? new() )
+		{
+			var local = new Vector3( Game.Random.Float( -20, 20 ), Game.Random.Float( -16, 16 ), 58 + Game.Random.Float( -30, 30 ) );
+			VotvPropCatalog.Spawn( row, WorldTransform.PointToWorld( local * UnrealSpace.Scale ), WorldRotation, Vector3.Zero );
+		}
+	}
+
+	/// <summary>
+	/// Host: prop_safe.broken and prop_safeDoor.broken (both hacked()): if locked, unlock and opened(), without sound or openAnim.
+	/// VotV's callers are the hacksaw finishing a cut and comp_physicsImpact breaking a list_breakableProps prop; the port has neither for safes.
+	/// </summary>
+	internal void Hacked()
+	{
+		if ( Networking.IsHost && Locked ) Unlock();
+	}
+
+#if VOTV_TRUSTED
+	bool Relay( string method, Attribute attribute, Action resume, params object[] args )
+	{
+		if ( Game.TypeLibrary.GetType<VotvSafe>()?.GetMethod( method ) is not { } description ) return false;
+		var wrapped = new WrappedMethod
+		{
+			Object = this, MethodIdentity = description.Identity, MethodName = method, TypeName = typeof( VotvSafe ).FullName,
+			Attributes = new[] { attribute }, Resume = resume
+		};
+		__rpc_Wrapper( in wrapped, args );
+		return true;
+	}
+#endif
 }
 
 /// <summary>VotV's <c>bunkerHatch_C</c>: pry open with a crowbar or unlock with a keycard, then swing open/shut.</summary>
@@ -387,90 +474,54 @@ public sealed partial class VotvWindTurbine : Component
 		var target = Rotor.IsValid() ? Rotor : GameObject;
 		var wind = VotvWeather.Find( Scene )?.WindIntensity ?? 0.35f;
 		var rpm = 18f + Math.Clamp( wind, 0f, 5f ) * 48f;
-		target.LocalRotation *= Rotation.FromRoll( rpm * Time.Delta );
+		// windturbine_C "Set Rots" @25: axis_blades gets MakeRotator(Roll 0, Pitch alpha_blades, Yaw 0); the shaft runs along Y.
+		target.LocalRotation *= Rotation.FromPitch( rpm * Time.Delta );
 	}
 }
 
-/// <summary>VotV's <c>prop_garbageContainer_C</c> & <c>prop_garbageBin_*</c>: dispose trash for cleanliness credits.</summary>
-[Title( "VotV Dumpster / Bin" ), Category( "Voices of the Void" ), Icon( "delete" )]
-public sealed class VotvDumpster : Component, Component.IPressable
+/// <summary>
+/// VotV's <c>prop_garbageBin_C</c>, a <c>prop_container_C</c> (docs/containers.md): a loose prop that lands in the bin's
+/// mouth goes into its storage, as prop_container.putObjectIn_overlap does. Opening, taking out and saving are the shared
+/// container code's (<see cref="VotvStorage"/>, <see cref="VotvWorldSync.RestoreContainer"/>). The host decides.
+/// </summary>
+[Title( "VotV Garbage Bin" ), Category( "Voices of the Void" ), Icon( "delete" )]
+public sealed partial class VotvGarbageBin : Component
 {
-	public Component.IPressable.Tooltip? GetTooltip( Component.IPressable.Event e ) =>
-		new( "Trash Bin / Dumpster", "delete", "Press E while holding trash/bags to dispose (+pts)" );
+	// prop_garbageBin overlap_GEN_VARIABLE: BoxExtent (22,22,5) at (0,0,84) Unreal cm, QueryOnly (prop_container's own is NoCollision).
+	static readonly Vector3 MouthCentre = new( 0, 0, 84 ), MouthExtent = new( 22, 22, 5 );
+	TimeUntil _check;
 
-	public bool Press( Component.IPressable.Event e )
+	protected override void OnFixedUpdate()
 	{
-		if ( e.Source is not PlayerController { IsProxy: false } ) return false;
-		var system = Scene.GetAllComponents<VotvPlayerSystem>().FirstOrDefault();
-		if ( system is null || !system.IsVotvMode ) return false;
-
-		var held = system.Inventory.Equipped;
-		if ( Networking.IsHost && held != null && IsTrash( held ) && VotvRpcGuard.CallerNear( Scene, WorldPosition, 240 )
-			&& held.Stashed?.GetComponent<VotvPropMeta>( true ) is not { ValidForRedemption: false } )
+		if ( !Networking.IsHost || !_check ) return;
+		_check = 0.1f; // prop_container @overlapDelay
+		if ( GetComponent<VotvPropMeta>() is not { Kind: VotvItemKind.Container, ContainerLocked: false } meta
+			|| VotvWorldSync.Find( Scene ) is not { } sync ) return;
+		// shortcut: the box's world AABB, so a tipped bin's mouth reaches a little wider; test the rotated box if that bites.
+		var mouth = BBox.FromPositionAndSize( MouthCentre * UnrealSpace.Scale, MouthExtent * 2 * UnrealSpace.Scale ).Transform( WorldTransform );
+		// putObjectIn_overlap: a simulating prop the player could pick up (canPickup: canHold, not static or frozen); addObject
+		// also wants canCollect and not heavy: VotvInventory.CanHold and CanCollect. MotionEnabled leaves settled mounds out.
+		var tossed = Scene.FindInPhysics( mouth )
+			.Select( g => g.Components.Get<Rigidbody>( FindMode.EnabledInSelf | FindMode.InAncestors ) )
+			.Where( b => b.IsValid() && b.MotionEnabled && b.GameObject != GameObject && VotvInventory.CanHold( b.GameObject ) && VotvInventory.CanCollect( b.GameObject ) )
+			.Select( b => b.GameObject ).Distinct().ToList();
+		if ( tossed.Count == 0 ) return;
+		var storage = VotvStorage.Of( meta );
+		var stored = false;
+		foreach ( var go in tossed )
 		{
-			var pay = $"{held.PropId} {held.DisplayName}".Contains( "bag", StringComparison.OrdinalIgnoreCase ) ? 2 : 1;
-			system.Inventory.ConsumeEquipped();
-			VotvReceiver.Of( Scene )?.AddPoints( pay );
-			VotvAudio.PlayNetworked( "/Game/audio/effects/garbage_use", WorldPosition, .75f );
-			system.Toast( $"Disposed {held.DisplayName} (+{pay} pts)" );
-			return true;
+			var item = VotvInventory.Describe( go );
+			// propInventory.addObject: only while the bin's volume has room; otherwise it stays where it fell.
+			if ( !VotvItem.Fits( storage.Items, item, storage.Capacity ) ) continue;
+			if ( go.Network.Active && go.IsProxy ) go.Network.DropOwnership();
+			sync.SetHidden( go.Id, true );
+			storage.Items.Add( item );
+			stored = true;
 		}
-		RequestDispose();
-		return true;
+		if ( !stored ) return;
+		sync.RestoreContainer( GameObject.Id, meta, storage.Items );
+		VotvAudio.PlayNetworked( "/Game/audio/effects/inventory_Cue", WorldPosition ); // prop_container Audio component's sound
 	}
-
-	[Rpc.Host]
-	public void RequestDispose()
-	{
-#if VOTV_TRUSTED
-		var method = Game.TypeLibrary.GetType<VotvDumpster>()?.GetMethod( nameof( RequestDispose ) );
-		if ( method != null )
-		{
-			var wrapped = new WrappedMethod
-			{
-				Object = this, MethodIdentity = method.Identity, MethodName = nameof( RequestDispose ), TypeName = typeof( VotvDumpster ).FullName,
-				Attributes = new Attribute[] { new Rpc.HostAttribute() }, Resume = HostDispose
-			};
-			__rpc_Wrapper( in wrapped );
-			return;
-		}
-#endif
-		HostDispose();
-	}
-
-	void HostDispose()
-	{
-		if ( !Networking.IsHost || !VotvRpcGuard.CallerNear( Scene, WorldPosition, 240 ) ) return;
-		var sync = VotvWorldSync.Find( Scene );
-		var box = BBox.FromPositionAndSize( WorldPosition + Vector3.Up * 24f, new Vector3( 72f, 72f, 56f ) );
-		var bags = Scene.FindInPhysics( box )
-			.Select( go => go.Components.Get<VotvPropMeta>( FindMode.EverythingInSelfAndAncestors ) )
-			.Where( m => m.IsValid() && m.ValidForRedemption && m.GameObject.Active && m.GameObject != GameObject && IsTrash( m ) )
-			.Distinct().ToList();
-		if ( bags.Count > 0 )
-		{
-			var total = 0;
-			foreach ( var b in bags )
-			{
-				total += (b.PropId ?? "").Contains( "bag", StringComparison.OrdinalIgnoreCase ) ? 2 : 1;
-				if ( sync.IsValid() ) sync.ConsumeWorldProp( b );
-				else b.GameObject.Enabled = false;
-			}
-			VotvReceiver.Of( Scene )?.AddPoints( total );
-			VotvAudio.PlayNetworked( "/Game/audio/effects/garbage_use", WorldPosition, .75f );
-			sync?.Tell( VotvRpcGuard.Caller( Scene ), $"Cleared {bags.Count} trash item(s) (+{total} pts)" );
-			return;
-		}
-		sync?.Tell( VotvRpcGuard.Caller( Scene ), "Drop trash in the dumpster, then press E." );
-	}
-
-	static bool IsTrash( VotvItem i ) => i.Kind == VotvItemKind.GarbagePile
-		|| $"{i.PropId} {i.ActorClass} {i.DisplayName}".ToLowerInvariant() is var s
-		&& (s.Contains( "garbbag" ) || s.Contains( "garbage" ) || s.Contains( "trash" ) || VotvSurvival.IsEmpty( i.PropId, i.ActorClass ));
-
-	static bool IsTrash( VotvPropMeta m ) => m.Kind == VotvItemKind.GarbagePile
-		|| $"{m.PropId} {m.ActorClass} {m.DisplayName}".ToLowerInvariant() is var s
-		&& (s.Contains( "garbbag" ) || s.Contains( "garbage" ) || s.Contains( "trash" ) || VotvSurvival.IsEmpty( m.PropId, m.ActorClass ));
 }
 
 /// <summary>VotV's <c>alarmLamp_C</c>: blinks & spins red during active base alerts / major events.</summary>

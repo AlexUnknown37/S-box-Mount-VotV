@@ -17,7 +17,7 @@ public sealed class VotvItem
 	public float ContainerCapacity = 100, Weight = 1, Volume = 1;
 	/// <summary>The list_props row id, when it has one.</summary>
 	public string PropId;
-	/// <summary>A sealed supply crate: carried, never browsed. <see cref="NoCollect"/> is the catalog's collect flag, kept when spawned.</summary>
+	/// <summary>A sealed supply crate: carried, never browsed. <see cref="NoCollect"/>: it may not be taken at all (VotvPropMeta.CanCollect false), kept when spawned.</summary>
 	public bool ContainerLocked, NoCollect;
 	/// <summary>Remaining bites/uses (for GasCan: fuel 0..100; Opened=false with UsesLeft=0 means untouched full 100).</summary>
 	public int UsesLeft;
@@ -105,7 +105,8 @@ public sealed class VotvItem
 			return new VotvItem
 			{
 				DisplayName = name, ActorClass = id, PropId = id, Kind = module > 0 ? VotvItemKind.Module : kind, ModuleId = module,
-				ModelPath = prop.ModelUrl, Weight = prop.Weight > 0 ? prop.Weight : 1, NoCollect = !prop.CanCollect
+				// No NoCollect from the row: VotvInventory.CanHold / CanCollect read the row's flags themselves.
+				ModelPath = prop.ModelUrl, Weight = prop.Weight > 0 ? prop.Weight : 1
 			};
 		}
 		return new VotvItem
@@ -409,26 +410,50 @@ sealed class VotvInventory( VotvPlayerSystem system )
 	/// <summary>A physics-hinged door or lid, or part of one: it's only ever pulled, never held or pocketed.</summary>
 	internal static bool IsHinged( GameObject go ) => go.Tags.Has( "votv-hinge-door" ) || go.GetComponentInParent<HingeJoint>() != null;
 
-	/// <summary>Whether <paramref name="go"/> is a small, free object (not part of a person, vehicle, weapon or fixture).</summary>
-	public static bool CanCollect( GameObject go )
+	/// <summary>
+	/// Whether <paramref name="go"/> may be taken at all: a free object (not part of a person, vehicle, weapon or fixture) the
+	/// map let go of (<see cref="VotvPropMeta.CanCollect"/>; VotV's @static).
+	/// </summary>
+	internal static bool Free( GameObject go )
 	{
 		if ( !go.IsValid() || go is Scene ) return false;
 		if ( go.Tags.Has( "player" ) || go.Tags.Has( "npc" ) || IsHinged( go ) ) return false;
 		if ( go.GetComponentInParent<PlayerController>() != null || go.GetComponentInParent<VotvAtv>() != null ) return false;
-		if ( go.GetComponent<BaseInventoryItem>() != null || go.GetComponent<VotvComputer>() != null || go.GetComponent<BaseChair>() != null ) return false;
+		// A drive is a prop_drive like any other, once out of its slot (pulled out by use); the other stations are the desk.
+		if ( go.GetComponent<BaseInventoryItem>() != null || go.GetComponent<VotvComputer>() is { Station: not "Drive" } or { Docked: true }
+			|| go.GetComponent<BaseChair>() != null ) return false;
 		var meta = go.GetComponent<VotvPropMeta>();
-		if ( meta.IsValid() ? !meta.CanCollect : go.GetComponent<Rigidbody>() == null ) return false;
+		return meta.IsValid() ? meta.CanCollect : go.GetComponent<Rigidbody>() != null;
+	}
+
+	/// <summary>
+	/// Whether it can go in the hand: mainPlayer Hold Object (@2126/@2186) wants list_props canHold_ and not heavy_
+	/// (ActorRules.PropRules). Without a row, whatever could be pocketed.
+	/// </summary>
+	public static bool CanHold( GameObject go )
+		=> Free( go ) && (CatalogProp( go ) is { } prop ? Unreal.ActorRules.PropRules( false, prop.Heavy, prop.CanHold, prop.CanCollect ).Hold : CanCollect( go ));
+
+	/// <summary>
+	/// Whether it can be stashed: propInventory.addObject (@707/@752/@3195) wants list_props canCollect_, not heavy_ and the
+	/// volume to fit, and never asks canHold_ (ActorRules.PropRules). Without a row, a small, light object.
+	/// </summary>
+	public static bool CanCollect( GameObject go )
+	{
+		if ( !Free( go ) ) return false;
+		var meta = go.GetComponent<VotvPropMeta>();
 		// A settled pile is measured as its wide mound, but it's carried as a clump. A filled bag is soft: its mesh's box
 		// (about 200 L) overstates it.
 		if ( meta.IsValid() && (meta.Kind == VotvItemKind.GarbagePile || meta.PropId == BagPropId) ) return true;
-		// mainPlayer's collect refuses list_props heavy_ or !canHold_ ("wbox" supply crates, barrels, beds, kerfurs...).
-		if ( CatalogProp( go ) is { } prop && (prop.Heavy || !prop.CanHold) ) return false;
 		var (volume, mass) = Measure( go );
+		// shortcut: one item's bounds volume × volumeMultiply against a fixed cap, not the convex volume against the free room; model maxVol if the pockets matter.
+		if ( CatalogProp( go ) is { } prop )
+			return Unreal.ActorRules.PropRules( false, prop.Heavy, prop.CanHold, prop.CanCollect ).Collect
+				&& volume * (prop.VolumeMultiply > 0 ? prop.VolumeMultiply : 1) <= MaxCollectVolume;
 		return volume <= MaxCollectVolume && mass <= MaxCollectMass;
 	}
 
-	/// <summary>Above this VotV mass (kg) a prop is dragged rather than carried, even when list_props doesn't flag it heavy.</summary>
-	internal const float HeavyMass = 40;
+	/// <summary>The check for a <see cref="CollectFor"/> mode: into the hand (1 hold, 3 use) or the pockets (0 collect, 2 wear).</summary>
+	internal static bool CanTake( GameObject go, int mode ) => mode is 1 or 3 ? CanHold( go ) : CanCollect( go );
 
 	/// <summary>The list_props row of a VotV prop, or null for anything else.</summary>
 	internal static Unreal.VotvCatalog.Prop CatalogProp( GameObject go )
@@ -445,17 +470,11 @@ sealed class VotvInventory( VotvPlayerSystem system )
 		return Measure( go ).Mass * (CatalogProp( go )?.MassMultiply ?? 1);
 	}
 
-	/// <summary>mainPlayer grabs a list_props heavy_ prop with its heavy-drag joint (grabsHeavy) instead of the hand.</summary>
-	internal static bool IsHeavy( GameObject go )
-	{
-		var meta = go.GetComponent<VotvPropMeta>();
-		// Delivery crates (orderBox) carry in the hand instead of dragging at 175 kg.
-		if ( meta.IsValid() && string.Equals( meta.PropId, "orderBox", StringComparison.OrdinalIgnoreCase ) ) return false;
-		if ( CatalogProp( go ) is { Heavy: true } ) return true;
-		// The mannequin's two coarse hulls overestimate mass. Its cooked row uses the regular hand carry.
-		if ( meta.IsValid() && (VotvMannequin.IsStandingProp( meta.ActorClass ) || meta.PropId is "mann1" or "mann2" or "mann_w") ) return false;
-		return VotvMass( go ) >= HeavyMass;
-	}
+	/// <summary>
+	/// mainPlayer pickupObject (@101065) drags a list_props heavy_ prop with its heavy-drag joint (grabsHeavy) instead of the
+	/// grab handle. Only that flag: no mass rule (a delivery crate, orderBox, is heavy_ and drags).
+	/// </summary>
+	internal static bool IsHeavy( GameObject go ) => CatalogProp( go ) is { Heavy: true };
 
 	/// <summary>I1 propInventory.init: container capacity from mesh bounds × list_props.VolumeMultiply² (litres).</summary>
 	internal static float ContainerVolume( GameObject go, VotvPropMeta meta )
@@ -581,7 +600,7 @@ sealed class VotvInventory( VotvPlayerSystem system )
 	/// <summary>Takes a prop out of the world as an item; the caller files it.</summary>
 	internal VotvItem CollectFor( GameObject go, int mode )
 	{
-		if ( !CanCollect( go ) ) { system.Toast( "That won't fit in your inventory." ); return null; }
+		if ( !CanTake( go, mode ) ) { system.Toast( mode is 1 or 3 ? "You can't hold that." : "That won't fit in your inventory." ); return null; }
 		var sync = VotvWorldSync.Find( system.Scene );
 		if ( sync.IsValid() )
 		{
@@ -701,6 +720,8 @@ sealed class VotvInventory( VotvPlayerSystem system )
 		// Delivery crates (orderBox), loot, gibs and dug-up finds keep their list_breakableProps health and loot.
 		VotvPropCatalog.AddBreakable( go, item.PropId );
 		var body = MakeDynamic( go, item.Weight );
+		// A fresh bought / dropped copy gets the same per-class component as a placed actor (workbench, microwave, radio, pot).
+		if ( fresh ) VotvPropCatalog.AttachDevice( go, item.PropId );
 		go.Transform.ClearInterpolation();
 		// Every drop and host spawn comes through here; added before NetworkSpawn so clients get it too.
 		VotvPhysicsAudio.Attach( body );

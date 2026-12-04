@@ -39,10 +39,10 @@ public sealed partial class VotvWorldSync
 		return peer.Items.Where( i => !peer.Worn.Contains( i.InventoryId ) );
 	}
 
-	GameObject CollectibleNearCaller( Guid id )
+	GameObject CollectibleNearCaller( Guid id, int mode = 0 )
 	{
 		var go = Obj( id );
-		return Networking.IsHost && go.IsValid() && go.Active && VotvInventory.CanCollect( go )
+		return Networking.IsHost && go.IsValid() && go.Active && VotvInventory.CanTake( go, mode )
 			&& VotvRpcGuard.CallerNear( Scene, go.WorldPosition, ActionReach ) ? go : null;
 	}
 
@@ -58,13 +58,40 @@ public sealed partial class VotvWorldSync
 	internal VotvItem HostCollect( Guid id, int mode )
 	{
 		if ( InventoryCaller() is not { } caller || mode is < 0 or > 3 ) return null;
-		var go = CollectibleNearCaller( id );
+		var go = CollectibleNearCaller( id, mode );
 		if ( !go.IsValid() ) { Tell( caller, "That item is no longer available." ); return null; }
 
 		var item = VotvInventory.Describe( go );
 		var position = go.WorldPosition;
 		if ( go.Network.Active && go.IsProxy ) go.Network.DropOwnership();
 		SetHidden( id, true );
+		Grant( caller, item, mode );
+		VotvAudio.PlayNetworked( "pickup", position );
+		// prop_burger playerGrabbed (15): progressAdvancement('burger') (21 burgers; the grab turns it into burger_c). Collecting
+		// stands in for the grab; only the map's own burgers (placement-tagged), not a bought or dropped one. Shared progress:
+		// advancements are the base's, not a player's. A dropped item reuses this object, so the tag stands in for burger_c.
+		// shortcut: the counted tag isn't saved, so a map burger dropped elsewhere can count once more after a reload; save it if that matters.
+		if ( go.Tags.Has( VotvMap.PlacementTag ) && !go.Tags.Has( "votv_burger_counted" )
+			&& (string.Equals( item.ActorClass, "prop_burger_C", StringComparison.OrdinalIgnoreCase ) || string.Equals( item.PropId, "burger", StringComparison.OrdinalIgnoreCase )) )
+		{
+			go.Tags.Add( "votv_burger_counted" );
+			VotvAdvancements.Record( Scene, "burger" );
+		}
+		return item;
+	}
+
+	/// <summary>
+	/// Host: a translated Blueprint's hand bridge (mainPlayer_C."Hold Object", pickupObjectDirect) puts a world prop into a
+	/// given player's hand. The caller comes from the VM's acting player, not Rpc.Caller (it can run from a Delay).
+	/// </summary>
+	internal VotvItem HostGive( PlayerController caller, GameObject go, int mode )
+	{
+		if ( !Networking.IsHost || !caller.IsValid() || !go.IsValid() || !go.Active || !VotvInventory.CanTake( go, mode ) ) return null;
+		if ( caller.IsProxy ? FindPeer( caller ) is null : LocalInventory is null ) return null;
+		var item = VotvInventory.Describe( go );
+		var position = go.WorldPosition;
+		if ( go.Network.Active && go.IsProxy ) go.Network.DropOwnership();
+		SetHidden( go.Id, true );
 		Grant( caller, item, mode );
 		VotvAudio.PlayNetworked( "pickup", position );
 		return item;

@@ -117,7 +117,7 @@ public sealed partial class VotvKerfur : Component, Component.IPressable, IVotvR
 				if ( patStreak > 50 )
 				{
 					patStreak = 0;
-					VotvAudio.PlayNetworked( "/Game/audio/effects/explosion", WorldPosition, 1f, 1.1f, 1500 );
+					VotvAudio.PlayNetworked( "/Game/audio/effects/explosion_Cue", WorldPosition, 1f, 1.1f, 1500 );
 					VotvRobots.Say( "Kerfur overheated from too many pets!" );
 					SetOn( false );
 					break;
@@ -452,6 +452,8 @@ public sealed partial class VotvKerfur : Component, Component.IPressable, IVotvR
 		go.Enabled = true;
 		if ( Networking.IsActive ) go.NetworkSpawn();
 		kerfur.SetOn( true );
+		// p_kerfus ReceiveBeginPlay (7653): progressAdvancement('getKerfur'), idempotent so a reloaded Kerfur is harmless.
+		VotvAdvancements.Record( scene, "getKerfur" );
 		// The rear cord: (0,-21,11) in p_kerfus (Unreal +Y forward, mesh 18 cm under the root), length 300 cm. It leaves
 		// at the 23 cm capsule's surface here, so the reeled-in plug isn't buried in the robot's collision.
 		VotvPowerCord.Attach( go, new Vector3( -23, 0, 29 ) * Cm, 300 * Cm, 180 );

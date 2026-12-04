@@ -10,7 +10,8 @@ public sealed partial class VotvNpcSync : Sandbox.Internal.IUpdateSubscriber { }
 
 /// <summary>
 /// Host-authoritative VotV entities, the same for every player.
-/// Forest entities: a deer and a cave antibreather the host spawns as networked objects, roaming and fleeing players.
+/// Forest entities: a deer, and the den's night antibreather (<see cref="VotvAntibreatherDen"/>), spawned by the host as
+/// networked objects that roam and flee players.
 /// Everything here is tagged <see cref="NpcTag"/> for the radar.
 /// </summary>
 [Title( "VotV NPC Sync" ), Category( "Voices of the Void" ), Icon( "accessibility_new" )]
@@ -35,6 +36,7 @@ public sealed partial class VotvNpcSync : Component
 	{
 		if ( !Networking.IsHost ) return;
 		if ( !_crittersSpawned && _critterSpawn <= 0 ) SpawnCritters();
+		_critters.RemoveAll( c => !c.Go.IsValid() );
 		if ( _critters.Count > 0 )
 		{
 			var players = Players();
@@ -49,23 +51,27 @@ public sealed partial class VotvNpcSync : Component
 	void SpawnCritters()
 	{
 		_crittersSpawned = true;
-		// The forest and cave approach only exist on the base map.
-		if ( !Scene.GetAllComponents<VotvReceiver>().Any() || Scene.GetAllObjects( true ).Any( o => o.Tags.Has( CritterTag ) ) ) return;
+		// The forest only exists on the base map; the den's antibreather may already be out.
+		if ( !Scene.GetAllComponents<VotvReceiver>().Any() || Scene.GetAllObjects( true ).Any( o => o.Tags.Has( CritterTag ) && o.Name == "VotV Deer" ) ) return;
 		var center = VotvEventDirector.BaseCenter( Scene );
 		if ( ForestPoint( center, 2600, 3600 ) is { } forest )
 			Spawn( "VotV Deer", new[] { "mount://votv/meshes/deer/deer.vmdl" }, new Vector3( 60, 18, 50 ), new Color( .35f, .24f, .15f ), forest,
 				roam: 1500, walk: 50, run: 320, flee: 480, growl: null,
 				skinnedMesh: "/Game/meshes/deer/sk/deerSk", idleAnim: "/Game/meshes/deer/sk/deerSk_Anim_idle",
 				walkAnim: "/Game/meshes/deer/sk/deerSk_Anim_walking", runAnim: null, yawOffset: 90f );
-		var cave = Scene.GetAllComponents<VotvAreaTransition>().Where( t => !t.Exit ).Select( t => (Vector3?)t.WorldPosition ).FirstOrDefault();
-		var lair = cave is { } entrance ? ForestPoint( entrance, 400, 900 ) : ForestPoint( center, 3200, 4200 );
-		if ( lair is { } spot )
-			Spawn( "VotV Antibreather", new[] { "mount://votv/meshes/antibreather/antibreather_LOW_statue_Cube_001.vmdl" }, new Vector3( 16, 16, 88 ),
-				new Color( .04f, .04f, .05f ), spot, roam: 900, walk: 40, run: 220, flee: 360,
-				growl: "/Game/audio/effects/antibreather_gr_",
-				skinnedMesh: "/Game/meshes/antibreather/antibreather_LOW_test", idleAnim: "/Game/meshes/antibreather/anim/antibreather_anim1_idle",
-				walkAnim: "/Game/meshes/antibreather/anim/antibreather_anim1_walk", runAnim: "/Game/meshes/antibreather/anim/antibreather_anim1_run", yawOffset: 90f );
 	}
+
+	/// <summary>
+	/// The antibreather stand-in (statue mesh, skinned walk cycle, roaming and fleeing), spawned and despawned only by
+	/// <see cref="VotvAntibreatherDen"/> at night (docs/antibreather-den.md).
+	/// </summary>
+	// shortcut: a roaming stand-in, not antibreather_C's AI (objects~antibreather.kismet.txt), port that for the real encounter.
+	internal GameObject SpawnAntibreather( Vector3 at ) =>
+		Spawn( "VotV Antibreather", new[] { "mount://votv/meshes/antibreather/antibreather_LOW_statue_Cube_001.vmdl" }, new Vector3( 16, 16, 88 ),
+			new Color( .04f, .04f, .05f ), at, roam: 900, walk: 40, run: 220, flee: 360,
+			growl: "/Game/audio/effects/antibreather_gr_",
+			skinnedMesh: "/Game/meshes/antibreather/antibreather_LOW_test", idleAnim: "/Game/meshes/antibreather/anim/antibreather_anim1_idle",
+			walkAnim: "/Game/meshes/antibreather/anim/antibreather_anim1_walk", runAnim: "/Game/meshes/antibreather/anim/antibreather_anim1_run", yawOffset: 90f );
 
 	/// <summary>Open ground (sky above, not steep) somewhere <paramref name="min"/>–<paramref name="max"/> from a point, or null.</summary>
 	Vector3? ForestPoint( Vector3 around, float min, float max )
@@ -81,7 +87,7 @@ public sealed partial class VotvNpcSync : Component
 		return null;
 	}
 
-	void Spawn( string name, string[] meshes, Vector3 size, Color tint, Vector3 at, float roam, float walk, float run, float flee, string growl,
+	GameObject Spawn( string name, string[] meshes, Vector3 size, Color tint, Vector3 at, float roam, float walk, float run, float flee, string growl,
 		string skinnedMesh = null, string idleAnim = null, string walkAnim = null, string runAnim = null, float yawOffset = 0f )
 	{
 		var go = new GameObject( false, name ) { NetworkMode = NetworkMode.Object };
@@ -129,6 +135,7 @@ public sealed partial class VotvNpcSync : Component
 		go.Enabled = true;
 		go.NetworkSpawn();
 		_critters.Add( new Critter { Go = go, Home = at, Goal = at, Roam = roam, Walk = walk, Run = run, FleeRange = flee, Growl = growl } );
+		return go;
 	}
 
 	void NewGoal( Critter c ) => c.Goal = c.Home + Rotation.FromYaw( Game.Random.Float( 0, 360 ) ).Forward * Game.Random.Float( 0, c.Roam );

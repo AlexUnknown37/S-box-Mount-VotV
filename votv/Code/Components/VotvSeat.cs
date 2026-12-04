@@ -20,9 +20,15 @@ public sealed class VotvSeat : BaseChair, Component.IPressable
 	// BaseChair's Press isn't virtual, so the interface is implemented again here to get in front of it.
 	bool Component.IPressable.Press( Component.IPressable.Event e )
 	{
-		if ( !Sleeps || e.Source is not PlayerController { IsProxy: false } ) return Press( e );
+		if ( !Sleeps || e.Source is not PlayerController { IsProxy: false } ) { EnsureAnchors(); return Press( e ); }
 		VotvShared.SleepInBed.Invoke( GameObject );
 		return true;
+	}
+
+	public override bool CanLeave( PlayerController player )
+	{
+		EnsureAnchors();
+		return base.CanLeave( player );
 	}
 
 	Component.IPressable.Tooltip? Component.IPressable.GetTooltip( Component.IPressable.Event e ) =>
@@ -31,12 +37,21 @@ public sealed class VotvSeat : BaseChair, Component.IPressable
 	protected override void OnAwake()
 	{
 		base.OnAwake();
-		SeatPosition ??= GameObject;
-		if ( EyePosition is null )
+		EnsureAnchors();
+	}
+
+	/// <summary>
+	/// The eye and exit children are NotSaved, so a seat that was copied (a chair stashed and dropped again, a network
+	/// snapshot) keeps an ExitPoints array of nulls: BaseChair.ScoreExitPoint then throws and nobody can stand up.
+	/// </summary>
+	void EnsureAnchors()
+	{
+		if ( !SeatPosition.IsValid() ) SeatPosition = GameObject;
+		if ( !EyePosition.IsValid() )
 		{
 			EyePosition = new GameObject( GameObject, true, "Eyes" ) { LocalPosition = EyeOffset, Flags = GameObjectFlags.NotSaved };
 		}
-		if ( ExitPoints is null || ExitPoints.Length == 0 )
+		if ( ExitPoints is null || ExitPoints.Length == 0 || ExitPoints.Any( e => !e.IsValid() ) )
 		{
 			// Step off forward, to either side, or behind (helpful when a chair is tucked up against a desk).
 			ExitPoints = new[] { new Vector3( 32, 0, 0 ), new Vector3( 0, 32, 0 ), new Vector3( 0, -32, 0 ), new Vector3( -32, 0, 0 ) }

@@ -8,11 +8,15 @@ public sealed partial class VotvDriveSlot : Sandbox.Internal.IUpdateSubscriber {
 
 /// <summary>
 /// The desk's driveSlot_comp (processing) or driveSlot_play (playback) port, a driveSlot_C child actor
-/// (docs/computers.md §2.1, §8.4). Use while carrying a drive slides it in; use on a loaded slot ejects it.
+/// (docs/computers.md §2.1, §8.4, docs/grab-and-drives.md). A drive that touches the port goes in (drivePort overlap →
+/// putDriveIn), use with a drive in hand puts that one in (playerUsedOn), use on a loaded slot pulls it out.
 /// </summary>
 [Title( "VotV Drive Slot" ), Category( "Voices of the Void" ), Icon( "save" )]
 public sealed partial class VotvDriveSlot : Component, Component.IPressable
 {
+	/// <summary>The drivePort box: BoxExtent 5 × 12 × 5 cm at the actor's origin.</summary>
+	static readonly Vector3 Port = new Vector3( 10, 24, 10 ) * UnrealSpace.Scale;
+
 	/// <summary>"Processing" (driveSlot_comp) or "Playback" (driveSlot_play).</summary>
 	[Property] public string StationName { get; set; }
 
@@ -20,78 +24,40 @@ public sealed partial class VotvDriveSlot : Component, Component.IPressable
 	internal VotvComputer Station => station.IsValid() ? station
 		: (station = Scene.GetAllComponents<VotvComputer>().Where( c => c.Station == StationName ).MinBy( c => c.WorldPosition.Distance( WorldPosition ) ));
 
-	// Host: the drive sliding in.
-	VotvComputer seated;
-	Vector3 from;
-	float slide = 1;
+	/// <summary>Host: driveSlot @isRecentlyDetached, the drive just pulled out, not taken back until it has left the port.</summary>
+	internal VotvComputer Detached;
 
 	protected override void OnStart()
 	{
+		// A use box the drive can pass into (Interact finds "votv-usable" triggers).
 		var box = AddComponent<BoxCollider>();
-		(box.Scale, box.Static) = (new Vector3( 4, 4, 3 ), true);
+		(box.Scale, box.IsTrigger, box.Static) = (Port, true, true);
+		Tags.Add( "votv-usable" );
 	}
 
 	public Component.IPressable.Tooltip? GetTooltip( Component.IPressable.Event e ) => Station is not { } s ? null
-		: string.IsNullOrEmpty( s.Readout ) ? new( "Drive slot", "save", "Insert a carried drive" ) : new( "Drive slot", "eject", $"{s.Readout}  ·  Eject drive" );
+		: string.IsNullOrEmpty( s.Readout ) ? new( "Drive slot", "save", "Put in the drive in hand" ) : new( "Drive slot", "eject", $"{s.Readout}  ·  Pull out drive" );
 
 	public bool Press( Component.IPressable.Event e ) => e.Source is PlayerController { IsProxy: false } && Use( Station );
 
-	/// <summary>
-	/// Drive-slot use (desk slots and the drone console): eject a loaded drive, else insert the carried world drive (which
-	/// keeps its recording), else an inventory drive (VotV mode), which goes in blank.
-	/// </summary>
+	/// <summary>Drive-slot use (desk slots and the drone console): pull out a loaded drive, else put in the drive in hand.</summary>
 	internal static bool Use( VotvComputer station )
 	{
 		if ( !station.IsValid() ) return false;
-		// The host knows who carries what; a client only knows its inventory, so it hands that over and the host
-		// still prefers a carried world drive.
-		var carrying = Networking.IsHost && station.Scene.GetAllComponents<VotvComputer>().Any( c => c.Carrier.IsValid() && !c.Carrier.IsProxy );
 		if ( !string.IsNullOrEmpty( station.Readout ) ) station.SendCommand( "eject" );
-		else if ( !carrying && VotvShared.HeldItemKind?.Invoke() == VotvItemKind.Drive )
-		{
-			// The host clones a blank from one of the map's drives (VotvReceiver.BlankDrive); with none it refuses.
-			if ( !station.Scene.GetAllComponents<VotvComputer>().Any( c => c.Station == "Drive" ) )
-			{
-				VotvShared.ShowToast( "There is no blank drive to load on this map." );
-				return true;
-			}
-			if ( station.HeldInsert is not null ) return true; // still waiting on the host
-			// Like a refused module plug, a refused insert must not cost the drive: it is only taken from the hand once the
-			// host reports the slot loaded (SettleHeldInsert), so a refusal or a lost request leaves it in the inventory.
-			station.HeldInsert = 3;
-			station.SendCommand( "insertheld" );
-		}
-		else station.SendCommand( "insert" );
+		else if ( !VotvWorldSync.InsertHeldDrive( station.GameObject ) ) VotvShared.ShowToast( "Hold a drive to put it in, or push one into the slot." );
 		return true;
 	}
 
-	/// <summary>Every frame on the station: takes the inventory drive once the slot shows loaded, or gives up after the wait.</summary>
-	internal static void SettleHeldInsert( VotvComputer station )
-	{
-		if ( station.HeldInsert is not { } wait ) return;
-		if ( !string.IsNullOrEmpty( station.Readout ) )
-		{
-			station.HeldInsert = null;
-			if ( VotvShared.HeldItemKind?.Invoke() == VotvItemKind.Drive ) VotvShared.ConsumeHeldItem?.Invoke();
-		}
-		else if ( wait <= 0 ) station.HeldInsert = null;
-	}
-
-	/// <summary>Host: the drive starts a few inches out toward the operator and slides into the port.</summary>
-	internal void Seat( VotvComputer drive, PlayerController player )
-	{
-		seated = drive;
-		from = (player.EyePosition - WorldPosition).Normal * 5;
-		slide = 0;
-		// shortcut: aligned to the drivePort box; check in game that the cooked drive mesh faces the slot this way.
-		drive.WorldRotation = WorldRotation;
-		drive.WorldPosition = WorldPosition + from;
-	}
-
+	/// <summary>Host, every frame: a free drive touching the port goes in (driveSlot overlap @54..168 → putDriveIn).</summary>
 	protected override void OnUpdate()
 	{
-		if ( slide >= 1 || !seated.IsValid() || !Networking.IsHost ) return;
-		slide = MathF.Min( 1, slide + Time.Delta * 4 );
-		seated.WorldPosition = WorldPosition + from * (1 - slide);
+		if ( !Networking.IsHost || Station is not { } s || s.Inserted.IsValid() ) return;
+		var touching = Scene.FindInPhysics( BBox.FromPositionAndSize( Vector3.Zero, Port ).Transform( WorldTransform ) )
+			.Select( g => g.GetComponentInParent<VotvComputer>() )
+			.Where( c => c.IsValid() && c.Active && c.Station == "Drive" && !c.Dock.IsValid() ).Distinct().ToList();
+		// The port's end overlap clears isRecentlyDetached.
+		if ( Detached.IsValid() && !touching.Contains( Detached ) ) Detached = null;
+		if ( touching.FirstOrDefault( d => d != Detached ) is { } drive ) s.Receiver?.Insert( s, drive );
 	}
 }

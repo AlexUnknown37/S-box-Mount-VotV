@@ -22,3 +22,7 @@ votv/*.slnx
 votv/ProjectSettings/
 votv/Mounts/
 votv/.vscode/
+# Agent worktrees and session leftovers
+.claude/
+scratchpad/*.patch
+scratchpad/ach-handoff.txt

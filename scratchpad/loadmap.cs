@@ -40,5 +40,16 @@ while ( !(map.IsLoaded && map.GameObject.Children.Any( c => c.Name == "Landscape
 	await Task.Delay( 1000 );
 }
 privatized = Math.Max( privatized, PrivatizeLobbies() );
+// Sandbox spawned the host on its startup map before the swap and never respawns it, so the host is left under
+// untitled_1's base and falls. Put it on the map's SpawnPoint, where a player joining after the load spawns.
+var local = Game.ActiveScene.GetAllComponents<PlayerController>().FirstOrDefault( p => !p.IsProxy );
+var spawn = map.GameObject.Components.GetAll<SpawnPoint>( FindMode.EnabledInSelfAndDescendants ).FirstOrDefault();
+if ( local is not null && spawn is not null )
+{
+	local.WorldPosition = spawn.WorldPosition;
+	local.EyeAngles = new Angles( 0, spawn.WorldRotation.Yaw(), 0 );
+	if ( local.Body.IsValid() ) local.Body.Velocity = Vector3.Zero;
+	local.Transform.ClearInterpolation();
+}
 var names = string.Join( ", ", map.GameObject.Children.Select( c => $"{c.Name}({c.Children.Count})" ).Take( 10 ) );
-return $"loaded {map.IsLoaded} after {sw.Elapsed.TotalSeconds:F1}s (privatized={privatized}): {names}; total objects {Game.ActiveScene.GetAllObjects( true ).Count()}";
+return $"loaded {map.IsLoaded} after {sw.Elapsed.TotalSeconds:F1}s (privatized={privatized}): {names}; player at {local?.WorldPosition} (spawn {spawn?.WorldPosition}); total objects {Game.ActiveScene.GetAllObjects( true ).Count()}";

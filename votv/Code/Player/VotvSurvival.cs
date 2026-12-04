@@ -94,6 +94,8 @@ sealed class VotvSurvival( VotvPlayerSystem system )
 		if ( Health <= 0 )
 		{
 			if ( !toast ) system.Toast( $"{reason} got you." );
+			// mainPlayer drowning tick (26914): progressAchievement('drown') once @dead.
+			if ( reason == "Drowning" ) VotvAdvancements.Report( Scene, "drown" );
 			Die();
 		}
 	}
@@ -520,6 +522,8 @@ sealed class VotvSurvival( VotvPlayerSystem system )
 			Health = MathF.Min( 100f, Health + 25f );
 			Voice( "/Game/audio/effects/player_hurt_0" );
 			system.Toast( "Injected vaccine — infection & poison purged." );
+			// prop_vaccine use (341): progressAchievement('vaccine').
+			VotvAdvancements.Report( Scene, "vaccine" );
 			return true;
 		}
 		if ( amount == CancerMeds )

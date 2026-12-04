@@ -258,7 +258,7 @@ public sealed partial class VotvDrone : Component
 	{
 		if ( go.GetComponent<VotvComputer>() is { Station: "Drive" } drive )
 		{
-			if ( drive.Carrier.IsValid() || drive.Dock.IsValid() ) return false;
+			if ( drive.Dock.IsValid() ) return false;
 			if ( drive.Media.Content is { } rec ) cargo.Drives.Add( rec );
 			else cargo.Props.Add( ("Blank drive", 1) );
 			drive.Media.Content = null;

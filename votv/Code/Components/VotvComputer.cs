@@ -26,9 +26,11 @@ public sealed partial class VotvComputer : Component, Component.IPressable, ICam
 	[Sync( SyncFlags.FromHost | VotvSyncFlags.Poll )] public string Notice { get; set; }
 	/// <summary>Laptop disc slots, one line each (floppy, then ZIP): "tier|read-writes|name US name...", empty when the slot is empty.</summary>
 	[Sync( SyncFlags.FromHost | VotvSyncFlags.Poll )] public string FloppyView { get; set; }
+	/// <summary>A drive sitting in a slot (<see cref="Dock"/> on the host): frozen there until pulled out (driveSlot drive / prop_drive slot).</summary>
+	[Sync( SyncFlags.FromHost | VotvSyncFlags.Poll )] public bool Docked { get; set; }
 #pragma warning restore CS0618
+	/// <summary>Host: the slot station a drive sits in, and the drive in a slot station. A free drive is an ordinary loose prop.</summary>
 	internal VotvComputer Dock, Inserted;
-	internal PlayerController Carrier;
 	/// <summary>This drive's recording. It stays on the drive object through every carry, slot and eject.</summary>
 	internal SignalReceiver.Drive Media { get; } = new();
 
@@ -91,8 +93,6 @@ public sealed partial class VotvComputer : Component, Component.IPressable, ICam
 	internal bool Focused => focused;
 	Vector2 lastSteer;
 	float steerRefresh;
-	/// <summary>An inventory drive sent to this slot, awaiting the host (<see cref="VotvDriveSlot.SettleHeldInsert"/>).</summary>
-	internal RealTimeUntil? HeldInsert;
 
 	readonly List<(GameObject Root, Sandbox.WorldPanel Surface, VotvScreens.Face Face, ScreenView View)> glass = new();
 	DeskState shownState;
@@ -110,14 +110,15 @@ public sealed partial class VotvComputer : Component, Component.IPressable, ICam
 
 	static bool HoldingFloppy => VotvShared.HeldItemKind?.Invoke() == VotvItemKind.Floppy;
 
-	public bool CanPress( Component.IPressable.Event e ) => Focusable || Station is "Drive" or "Drone";
+	// A free drive is a plain prop (grab, hold, stash); only one in a slot has a use: pulling it out.
+	public bool CanPress( Component.IPressable.Event e ) => Focusable || Station == "Drone" || (Station == "Drive" && Docked);
 
 	public Component.IPressable.Tooltip? GetTooltip( Component.IPressable.Event e ) => Station switch
 	{
-		"Drive" => new( "Drive", "save", string.IsNullOrEmpty( Readout ) || Readout == "Empty" ? "Pick up / put down (blank)" : $"{Readout}  ·  Pick up / put down" ),
+		"Drive" => new( "Pull out drive", "eject", string.IsNullOrEmpty( Readout ) || Readout == "Empty" ? "Blank drive" : Readout ),
 		"Terminal" => new( Title ?? "Console", "terminal", HoldingFloppy ? "Insert floppy into the server" : "Use console" ),
 		"PC" => new( "Laptop", "computer", HoldingFloppy ? "Insert floppy" : "Use laptop" ),
-		"Drone" => new( "Drone console", "flight", string.IsNullOrEmpty( Readout ) ? "Insert a carried drive" : $"{Readout}  ·  Eject drive" ),
+		"Drone" => new( "Drone console", "flight", string.IsNullOrEmpty( Readout ) ? "Insert the drive in hand" : $"{Readout}  ·  Eject drive" ),
 		_ when Focusable => new( Station, "computer", "Use " + Station.ToLowerInvariant() ),
 		_ => null
 	};
@@ -300,7 +301,6 @@ public sealed partial class VotvComputer : Component, Component.IPressable, ICam
 	protected override void OnUpdate()
 	{
 		UpdateGlass();
-		VotvDriveSlot.SettleHeldInsert( this );
 		var state = Receiver?.Desk;
 		var lists = Receiver?.Lists;
 		// Drive slots click as a drive goes in or comes out (driveSlot driveIn_* / driveOut_*), for everyone nearby.
@@ -332,13 +332,6 @@ public sealed partial class VotvComputer : Component, Component.IPressable, ICam
 		else if ( pingLoop != null ) { pingLoop.Stop(); pingLoop = null; }
 		UpdateAudio();
 		if ( FlashText != null && FlashTime ) { FlashText = null; Dirty = true; }
-		// Host: a carried drive rides at the carrier's lower right every frame.
-		if ( Carrier.IsValid() && Networking.IsHost )
-		{
-			var eyes = Carrier.EyeAngles.ToRotation();
-			WorldPosition = Carrier.EyePosition + eyes.Right * 16 + eyes.Forward * 6 + Vector3.Down * 18;
-			WorldRotation = Rotation.FromYaw( Carrier.EyeAngles.yaw );
-		}
 
 		focusBlend = focusBlend.Approach( focused ? 1 : 0, Time.Delta * 3 );
 		if ( focusBlend > 0 ) focusView = FocusPose();

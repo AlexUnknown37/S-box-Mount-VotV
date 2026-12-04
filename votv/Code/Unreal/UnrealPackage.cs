@@ -21,6 +21,7 @@ public sealed class UnrealPackage
 		public int ClassIndex, SuperIndex, TemplateIndex, OuterIndex;
 		public string ObjectName;
 		public long SerialSize, SerialOffset;
+		public uint ObjectFlags; // EObjectFlags (RF_Public 0x1, RF_ClassDefaultObject 0x10, RF_ArchetypeObject 0x20, ...)
 		public string ClassName;
 	}
 
@@ -127,7 +128,7 @@ public sealed class UnrealPackage
 				OuterIndex = r.I32(),
 				ObjectName = Name( r ),
 			};
-			r.U32(); // ObjectFlags
+			e.ObjectFlags = r.U32();
 			e.SerialSize = r.I64();
 			e.SerialOffset = r.I64();
 			r.Skip( 4 * 3 + 16 + 4 + 4 + 4 + 4 * 5 );

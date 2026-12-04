@@ -162,22 +162,35 @@ public sealed partial class VotvBreakable : Component, Component.ICollisionListe
 		HostDamage( Math.Clamp( damage, 0, 1000 ), at );
 	}
 
-	void HostDamage( float damage, Vector3 at )
+	internal void HostDamage( float damage, Vector3 at )
 	{
 		if ( Broken || !(DamageResistance > 0) ) return;
 		var applied = damage / DamageResistance;
 		if ( !(applied > 1) ) return;
 		Damage += applied;
+		// comp_physicsImpact (PI@9989 / PI@8437): the physmat row's damaged or destroyed sound, volume and pitch 1.
+		var row = VotvModel.PhysSound( VotvInventory.ModelOf( GameObject ) );
 		if ( Damage < Health )
 		{
-			VotvAudio.PlayNetworked( HitSound( PropId ), at, 0.6f, Random.Shared.Float( 0.9f, 1.1f ) );
+			VotvAudio.PlayNetworked( row.Damaged, at, 1, 1, 700, VotvAudio.DefaultAttenuation );
 			return;
 		}
 		Broken = true;
 		_breakAt = at;
-		VotvAudio.PlayNetworked( BreakSound( PropId ), WorldPosition, 1f, Random.Shared.Float( 0.9f, 1.1f ) );
+		// prop_vent's own Audio: metal_heavy_impact_Cue as the grate comes loose.
+		VotvAudio.PlayNetworked( Is( PropId, new[] { "vent" } ) ? "/Game/audio/effects/physics/impact/metal_heavy_impact_" + Random.Shared.Next( 0, 3 )
+			: row.Destroyed, WorldPosition, 1, 1, 700, VotvAudio.DefaultAttenuation );
 		// prop_asologoPiece: towerStrain as its constraints let go, then concrete_break off the wall.
 		if ( Detach && Is( PropId, Concrete ) ) VotvAudio.PlayNetworked( $"/Game/audio/effects/towerStrain-0{Random.Shared.Next( 1, 7 )}", WorldPosition, .8f );
+		// prop_gascan_C.broken: 25+ fuel spawns explosion_C at its Billboard (20 cm up), every value scaled by the fuel, and the can is gone.
+		if ( GetComponent<VotvPropMeta>() is { Kind: VotvItemKind.GasCan } can && (can.Opened || can.UsesLeft > 0 ? Math.Max( can.UsesLeft, 0 ) : 100) is var fuel and >= 25 )
+		{
+			var t = Math.Clamp( fuel / 100f, 0, 1 );
+			VotvExplosive.Explode( Scene, WorldTransform.PointToWorld( Vector3.Up * (20 * UnrealSpace.Scale) ), 5000 * t, 1000 * t, 50 * t,
+				t, 10 + 30 * t, 1 + (fuel / 100f - 1) / 10, GameObject );
+			GameObject.Destroy();
+			return;
+		}
 		if ( !Detach ) SpawnPieces();
 	}
 
@@ -272,23 +285,7 @@ public sealed partial class VotvBreakable : Component, Component.ICollisionListe
 		meta.ContainerItems.Clear();
 	}
 
-	static readonly string[] Metal = { "barrel", "gascan", "drive", "fireext", "rad_b", "fueltank", "rifle", "securitytv", "microwave", "padlock", "roadbarrier", "vent" };
 	static readonly string[] Concrete = { "basementSW", "asologo", "customWall" };
-	static readonly string[] Glass = { "beer", "wine", "bottle", "vase", "molotov", "pot" };
-	static readonly string[] Paper = { "paper", "clipboard", "cardbbox", "cbox_", "orderbox", "toiletroll" };
 
 	static bool Is( string id, string[] words ) => id is not null && Array.Exists( words, w => id.Contains( w, StringComparison.OrdinalIgnoreCase ) );
-
-	static string HitSound( string id ) =>
-		Is( id, Concrete ) ? "/Game/audio/effects/physics/impact/concrete_damage_" + Random.Shared.Next( 1, 5 )
-		: Is( id, Metal ) ? "/Game/audio/effects/physics/impact/impact_metal_000" + Random.Shared.Next( 1, 4 ) : "/Game/audio/effects/physics/break/break_wood_" + Random.Shared.Next( 1, 5 );
-
-	static string BreakSound( string id ) =>
-		Is( id, Concrete ) ? "/Game/audio/effects/concrete_break" + Random.Shared.Next( 1, 3 )
-		// prop_vent's own Audio: metal_heavy_impact_Cue as the grate comes loose.
-		: Is( id, new[] { "vent" } ) ? "/Game/audio/effects/physics/impact/metal_heavy_impact_" + Random.Shared.Next( 0, 3 )
-		: Is( id, Metal ) ? "/Game/audio/effects/physics/break/break_metal_" + Random.Shared.Next( 1, 3 )
-		: Is( id, Glass ) ? "/Game/audio/effects/physics/break/break_glass_" + Random.Shared.Next( 1, 4 )
-		: Is( id, Paper ) ? "/Game/audio/effects/physics/break/break_paper_" + Random.Shared.Next( 1, 4 )
-		: "crate_break";
 }

@@ -236,8 +236,5 @@ public sealed class VotvWorkbench : Component, Component.IPressable
 
 		VotvAudio.PlayNetworked( CraftSound, WorldPosition, .8f, 1f, 700f );
 		system.Toast( $"Crafted: {string.Join( ", ", craftedNames )}" );
-		VotvAdvancements.Record( Scene, "craft", 1 );
-		if ( outputs.Any( o => o.Contains( "kerfur", StringComparison.OrdinalIgnoreCase ) ) )
-			VotvAdvancements.Record( Scene, "getKerfur", 1 );
 	}
 }

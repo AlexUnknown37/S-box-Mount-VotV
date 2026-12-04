@@ -104,7 +104,15 @@ public sealed partial class VotvEcology : Component
 		{
 			var g = list[i];
 			// A collected prop is hidden; a mushroom that moved was picked or kicked: it's the players' now
-			if ( !g.Prop.IsValid() || !g.Prop.Active || (settled && g.Prop.WorldPosition.Distance( g.Origin ) > 40) ) { list.RemoveAt( i ); continue; }
+			var taken = g.Prop.IsValid() && (!g.Prop.Active || (settled && g.Prop.WorldPosition.Distance( g.Origin ) > 40));
+			if ( !g.Prop.IsValid() || taken )
+			{
+				// prop_food_mushroom playerGrabbed (242): a still-planted mushroom grabbed counts toward 'funguy' (1000). Collected
+				// or moved stands in for the grab; the port's grab is the player's own, so the host only sees it leave the ground.
+				if ( taken && settled ) VotvAdvancements.Record( Scene, "funguy" );
+				list.RemoveAt( i );
+				continue;
+			}
 			if ( g.Age < g.Life ) continue;
 			var body = g.Prop.GetComponent<Rigidbody>();
 			if ( players.Any( p => p.Distance( g.Prop.WorldPosition ) < 400 ) || (body.IsValid() && !body.Sleeping) ) { g.Life += 60; continue; }

@@ -42,7 +42,7 @@ public static class CellPlan
 	public static Dictionary<(int X, int Y), List<(WorldData.Placement Placement, UMatrix Transform)>> Plan( WorldData world, float cellSize, float maxCoordinate )
 	{
 		var cells = new Dictionary<(int X, int Y), List<(WorldData.Placement, UMatrix)>>();
-		foreach ( var p in world.Meshes.Where( Mergeable ) )
+		foreach ( var p in world.Meshes.Where( p => Mergeable( p ) && !world.Interpreted.Contains( p.Owner ?? "" ) ) ) // a VM actor's components stay its own objects
 			foreach ( var t in p.Transforms )
 			{
 				if ( MathF.Abs( t.TX ) > maxCoordinate || MathF.Abs( t.TY ) > maxCoordinate || MathF.Abs( t.TZ ) > maxCoordinate ) continue;

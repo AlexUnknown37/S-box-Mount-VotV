@@ -63,6 +63,15 @@ public sealed partial class VotvDayNight : Component
 	public static bool Tiredness( Scene scene ) => Find( scene )?.TirednessEnabled ?? true;
 	public static bool Nightmares( Scene scene ) => Find( scene )?.NightmaresEnabled ?? true;
 
+	/// <summary>
+	/// daynightCycle.sun_height (offsets 14325-14597): (1 - dot(sun forward, up)) / 2, i.e. (1 + sin elevation) / 2 of the
+	/// same sun arc <see cref="Apply"/> draws: 0 at midnight, 0.5 at 06:00 and 18:00, 1 at noon.
+	/// </summary>
+	public float SunHeight => (1 + MathF.Sin( (TimeOfDay - .25f) * MathF.PI * 2 )) / 2;
+
+	/// <summary>VotV's night test, NearlyEqual(sun_height, 0, 0.5) (antibreatherSPawner offset 81): the sun is at or below the horizon.</summary>
+	public bool IsNight => SunHeight <= .5f;
+
 	/// <summary>"HH:MM" of <see cref="TimeOfDay"/>.</summary>
 	public string Clock
 	{
@@ -234,9 +243,8 @@ public sealed partial class VotvDayNight : Component
 	void Apply()
 	{
 		EnsureCurves();
-		var angle = (TimeOfDay - .25f) * MathF.PI * 2;
 		// -1 at midnight, 0 at 06:00 and 18:00, 1 at noon.
-		var height = MathF.Sin( angle );
+		var height = SunHeight * 2 - 1;
 		var sunT = Math.Clamp( height, 0f, 1f );
 		var day = Smooth( height, -.15f, .3f );
 		var warm = 1 - Smooth( height, 0, .4f );

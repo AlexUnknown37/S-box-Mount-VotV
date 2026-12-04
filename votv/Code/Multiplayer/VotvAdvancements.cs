@@ -34,6 +34,45 @@ public sealed class VotvAdvancements : Component
 		mgr.HostRecord( id, delta );
 	}
 
+	/// <summary>
+	/// Ids a client may report for an event only its machine decides (its own death, an item it used). Host-side seams call
+	/// <see cref="Record"/> directly. shortcut: the host trusts these reports (one-shot unlocks, no position check); tighten
+	/// with VotvRpcGuard.CallerNear if a report ever carries a world position.
+	/// </summary>
+	static readonly HashSet<string> ClientReportable = new( StringComparer.OrdinalIgnoreCase )
+		{ "vaccine", "drown", "dream_mann", "jackpot", "rippedOff", "robbed", "500cigs" };
+
+	/// <summary>An event the local player decided: the host records it, a client asks the host.</summary>
+	public static void Report( Scene scene, string id )
+	{
+		if ( Networking.IsHost ) { Record( scene, id ); return; }
+		if ( ClientReportable.Contains( id ?? "" ) ) Find( scene )?.RequestReport( id );
+	}
+
+	[Rpc.Host]
+	public void RequestReport( string id )
+	{
+#if VOTV_TRUSTED
+		var method = Game.TypeLibrary.GetType<VotvAdvancements>()?.GetMethod( nameof( RequestReport ) );
+		if ( method != null )
+		{
+			var wrapped = new WrappedMethod
+			{
+				Object = this, MethodIdentity = method.Identity, MethodName = nameof( RequestReport ), TypeName = typeof( VotvAdvancements ).FullName,
+				Attributes = new Attribute[] { new Rpc.HostAttribute() }, Resume = () => HostReport( id )
+			};
+			__rpc_Wrapper( in wrapped, id ?? "" );
+			return;
+		}
+#endif
+		HostReport( id );
+	}
+
+	void HostReport( string id )
+	{
+		if ( Networking.IsHost && ClientReportable.Contains( id ?? "" ) ) HostRecord( id, 1 );
+	}
+
 	public IReadOnlyDictionary<string, int> ReadProgress()
 	{
 		if ( Networking.IsHost ) return _progress;
@@ -84,6 +123,8 @@ public sealed class VotvAdvancements : Component
 			if ( def.Award > 0 && VotvReceiver.Of( Scene ) is { } recv )
 				recv.AddPoints( def.Award );
 			BroadcastUnlock( def.DisplayName, def.Description ?? "", def.Award );
+			// prop_burger: progressAdvancement('burger') finishing (all 21) unlocks the burgerFinder achievement.
+			if ( def.Id.Equals( "burger", StringComparison.OrdinalIgnoreCase ) ) HostRecord( "burgerFinder", 1 );
 		}
 		Publish();
 	}

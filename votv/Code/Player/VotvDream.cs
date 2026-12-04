@@ -509,6 +509,8 @@ sealed class VotvDream( VotvPlayerSystem system )
 			wakeFlash = .7f;
 			wakeFlashColor = new Color( .85f, .9f, .95f );
 			system.Survival.ApplyDreamResult( survived: true );
+			// dream_mann naturalWakeup (1271 -> 1381): progressAchievement('dream_mann') when the mannequin dream ends survived.
+			if ( Kind == DreamKind.Mannequins ) VotvAdvancements.Report( Scene, "dream_mann" );
 			system.Toast( "You wake up from a strange dream..." );
 		}
 		else

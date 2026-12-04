@@ -47,6 +47,19 @@ public sealed partial class VotvDoor : Component
 	[Sync( SyncFlags.FromHost | VotvSyncFlags.Poll )] public bool IsOpen { get; set; }
 #pragma warning restore CS0618
 
+	/// <summary>
+	/// The door's own Blueprint runs in the Kismet VM (a <see cref="VotvBlueprintActor"/> on this object): this component is
+	/// then a facade for the hand-port readers (keypads, Arirals, Kerfurs, the event director, saves, the crowbar). The host
+	/// mirrors door_C's @isOpened, @active and @jammed into <see cref="IsOpen"/>, <see cref="Unlocked"/> and
+	/// <see cref="Jammed"/>, and forwards lock changes, opens, uses and pries to runTrigger, doorOpen, actionOptionIndex and
+	/// crowbarOpen. The Blueprint moves the leaves and plays the door sounds; no sensing or sliding happens here.
+	/// </summary>
+	[Property] public bool Translated { get; set; }
+
+	VotvBlueprintActor Blueprint => GetComponent<VotvBlueprintActor>();
+	/// <summary>Host, translated: the last @active seen, so a write to <see cref="Unlocked"/> by a hand-port reader is told apart.</summary>
+	bool _vmActive, _pryable, _pried;
+
 	/// <summary>Seconds the leaves take to slide fully (VotV's move timeline is about this long).</summary>
 	const float SlideTime = 0.7f;
 
@@ -68,14 +81,17 @@ public sealed partial class VotvDoor : Component
 		_shownSnaps = SnapSerial;
 		_amount = IsOpen ? 1 : 0;
 		_born = 0;
+		// translated: a lock the map gave the hand-port keypad's door (the entrance) reaches door_C through the first SyncFromBlueprint
+		(_vmActive, _pryable) = (Translated || Unlocked, Translated && Jammed); // door_pryable_C: the hand port's jam is the crowbar's job
 	}
 
 	protected override void OnUpdate()
 	{
-		if ( Networking.IsHost )
+		// O1: Snap stress eases down while resting between strains (translated pryable doors too: the crowbar stays the facade's)
+		if ( Networking.IsHost && Jammed && SnapStress > 0 ) SnapStress = MathF.Max( 0f, SnapStress - Time.Delta * .12f );
+		if ( Translated ) { if ( Networking.IsHost ) SyncFromBlueprint(); }
+		else if ( Networking.IsHost )
 		{
-			// O1: Snap stress eases down while resting between strains.
-			if ( Jammed && SnapStress > 0 ) SnapStress = MathF.Max( 0f, SnapStress - Time.Delta * .12f );
 			var usable = Unlocked && !Jammed;
 			// ~10 Hz is plenty against a 1.5 s hold, and spares a PlayerController scan per door per frame
 			if ( usable && _nextSense <= 0 )
@@ -117,6 +133,8 @@ public sealed partial class VotvDoor : Component
 			}
 		}
 
+		if ( Translated ) return; // the Blueprint moves the leaves and plays the door's own sounds
+
 		if ( IsOpen != _shownOpen )
 		{
 			_shownOpen = IsOpen;
@@ -150,10 +168,31 @@ public sealed partial class VotvDoor : Component
 		return false;
 	}
 
+	/// <summary>Host, translated: door_C's state into the synced properties; a lock change a hand-port reader wrote goes to runTrigger (3 unlocks, 2 locks).</summary>
+	void SyncFromBlueprint()
+	{
+		if ( Blueprint?.Instance is not { } inst ) return;
+		if ( Unlocked != _vmActive ) VotvKismet.Call( Blueprint, "runTrigger", null, Unlocked ? 3 : 2 );
+		_vmActive = Unreal.KismetVm.B( inst.Vars.GetValueOrDefault( "active" ) );
+		if ( Unlocked != _vmActive ) Unlocked = _vmActive;
+		var open = Unreal.KismetVm.B( inst.Vars.GetValueOrDefault( "isOpened" ) );
+		if ( IsOpen != open ) IsOpen = open;
+		var jammed = Unreal.KismetVm.B( inst.Vars.GetValueOrDefault( "jammed" ) ) || (_pryable && !_pried);
+		if ( Jammed != jammed ) Jammed = jammed;
+	}
+
 	/// <summary>Host: unlock (open for a few seconds) or lock it, as passwordLock.setActive does.</summary>
 	internal void HostSetUnlocked( bool unlocked )
 	{
 		if ( !Networking.IsHost ) return;
+		if ( Translated )
+		{
+			// door_C.runTrigger 3/2 sets @active; the readers' "open for a moment" is VotV's doorOpen(false) (it checks lock and motion itself)
+			VotvKismet.Call( Blueprint, "runTrigger", null, unlocked ? 3 : 2 );
+			if ( unlocked ) VotvKismet.Call( Blueprint, "doorOpen", false );
+			(_vmActive, Unlocked) = (unlocked, unlocked);
+			return;
+		}
 		Unlocked = unlocked;
 		_holdOpen = unlocked ? 5f : 0f;
 	}
@@ -241,6 +280,13 @@ public sealed partial class VotvDoor : Component
 			return;
 		}
 		if ( PryAlpha < 1f ) return;
+		if ( Translated )
+		{
+			// the crowbar's work is done: door_pryable_C.crowbarOpen forces the leaves (addDamage) and opens the door
+			(_pried, Jammed, SnapStress) = (true, false, 0);
+			if ( !VotvKismet.Call( Blueprint, "crowbarOpen", (object)null ) ) VotvKismet.Call( Blueprint, "doorOpen", true );
+			return;
+		}
 		Jammed = false;
 		Unlocked = true;
 		SnapStress = 0;
@@ -249,12 +295,14 @@ public sealed partial class VotvDoor : Component
 
 	internal Component.IPressable.Tooltip Tooltip => Jammed
 		? new( "Jammed door", "door_front", $"Stuck shut. Pry with crowbar ({PryAlpha * 100:0}%{(SnapStress >= .75f ? " · STRESS HIGH!" : "")})" )
+		: Translated ? Blueprint?.GetTooltip( default ) ?? new( "Door", "sensor_door", null )
 		: !Unlocked ? new( "Locked door", "lock", Keycard is { Length: > 0 } and not "None" ? $"Needs the keypad code or the {Keycard} keycard." : "Unlock it at the keypad beside it." )
 		: new( IsOpen ? "Door" : "Open door", "sensor_door", null );
 
 	internal bool Use( PlayerController player = null )
 	{
 		if ( Jammed ) return TryPry( player );
+		if ( Translated ) { Blueprint?.RequestUse( 0, Vector3.Zero ); return true; } // door_C's lookAt and actionOptionIndex decide (the host traces the player's view for the hit)
 		if ( !Unlocked ) { VotvAudio.PlayNetworked( "door_locked", WorldPosition ); return true; }
 		RequestOpen();
 		return true;

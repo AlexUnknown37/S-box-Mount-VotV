@@ -1,4 +1,5 @@
 using System;
+using Votv.Unreal;
 
 namespace Votv;
 
@@ -90,10 +91,13 @@ sealed class VotvTools( VotvPlayerSystem system )
 	readonly List<(GameObject Mark, RealTimeUntil Ends)> marks = new();
 
 	GameObject held, handLight, posterGhost;
-	/// <summary>The held model's grip point (model space) and its turn from the view (<see cref="Pose"/>).</summary>
-	Vector3 heldCenter;
-	float heldScale;
-	Rotation heldTurn = Rotation.Identity;
+	/// <summary>A swung tool's first-person rig (<see cref="ToolRig"/>); null for every other item.</summary>
+	SkinnedModelRenderer toolRig;
+	/// <summary>Where VotV holds the item in hand (<see cref="VotvHandPose"/>).</summary>
+	HandPose heldPose;
+	/// <summary>What the other players were last told is in this hand (<see cref="SendHeld"/>), and when.</summary>
+	(string Model, string PropId, bool Swings) heldSent;
+	TimeSince sinceHeldSent;
 	TimeSince sinceSwing = 10, sinceBite = 10;
 	float swingDuration = .45f, swingHitAt, swingHitTime;
 	bool swingConnected, swingSlash;
@@ -155,43 +159,225 @@ sealed class VotvTools( VotvPlayerSystem system )
 		if ( pile.IsValid() && !string.IsNullOrEmpty( pile.MaterialOverride ) && Material.Load( pile.MaterialOverride ) is { IsError: false } material )
 			renderer.MaterialOverride = material;
 		renderer.RenderType = ModelRenderer.ShadowRenderType.Off;
-		var bounds = model.Bounds;
-		var pose = Pose( item.Kind, bounds.Size );
-		heldScale = MathF.Min( 1, pose.Size / MathF.Max( 1, MathF.Max( bounds.Size.x, MathF.Max( bounds.Size.y, bounds.Size.z ) ) ) );
-		heldCenter = bounds.Mins + bounds.Size * pose.Grip;
-		heldTurn = pose.Turn;
+		// VotV's own spot; if the pak can't be read, about where it is (a crowbar-montage prop: 14" ahead, 10.5" right, 10.3" down).
+		heldPose = VotvHandPose( item.PropId ) ?? new HandPose( new Transform( new Vector3( 13.9f, -10.5f, -10.3f ), Rotation.FromYaw( 180 ) ), Vector3.Zero );
+		var swings = item.Kind.Swings();
+		if ( swings ) toolRig = ToolRig();
+		SendHeld( model.ResourcePath ?? "", item.PropId ?? "", swings );
+	}
+
+	// ---------------------------------------------------------------- VotV's hold (mainPlayer)
+
+	/// <summary>The camera-local pose of a held item's origin (inches), and the point of the item (its own space) that sits in the palm.</summary>
+	internal readonly record struct HandPose( Transform View, Vector3 Grip );
+
+	/// <summary>mainPlayer's default <c>arms</c> mesh and the montage <c>updateHold</c> plays for any prop without a list_weapons row.</summary>
+	const string ArmsMesh = "/Game/meshes/viewmodel/FP_arms", CrowbarMontage = "/Game/meshes/viewmodel/FP_crowbar_Skeleton_Montage";
+	// mainPlayer templates: arms hangs off the eye through viewmodel (0,0,-60) and arms (0,0,-85, yaw 90).
+	const float ArmsDrop = 145;
+	static readonly System.Numerics.Quaternion ArmsYaw = System.Numerics.Quaternion.CreateFromAxisAngle( System.Numerics.Vector3.UnitZ, MathF.PI / 2 );
+	static Dictionary<string, string> weaponMontages;
+	static readonly Dictionary<string, HandPose> handPoses = new( StringComparer.OrdinalIgnoreCase );
+
+	/// <summary>
+	/// Where VotV holds a prop (mainPlayer.updateHold): the item actor is attached at yaw 180 to the hidden <c>weapon</c> mesh
+	/// (itself yaw 180, so the two cancel) on FP_arms bone weapon_R, which the item's list_weapons montage (else
+	/// FP_crowbar_Skeleton_Montage) poses with its "idle" section. The grip is where the crowbar idle has weapon_R (the palm),
+	/// carried by hand_R into this montage's pose. Read from the pak once per montage; null if it can't be read.
+	/// </summary>
+	internal static HandPose? VotvHandPose( string propId )
+	{
+		if ( Sandbox.Mounting.Directory.Get( "votv" ) is not VotvMount { Pak: not null } mount ) return null;
+		try
+		{
+			if ( weaponMontages == null )
+			{
+				var table = mount.Open( "VotV/Content/main/datatables/list_weapons" );
+				var rows = new Dictionary<string, string>( StringComparer.OrdinalIgnoreCase );
+				foreach ( var (name, row) in WorldReader.DataTableRows( table ) )
+					if ( row.FirstOrDefault( kv => kv.Key.StartsWith( "montage_", StringComparison.Ordinal ) ).Value is ObjectRef montage
+						&& table.ImportPackagePath( montage.Index ) is { } path )
+						rows[name] = path;
+				weaponMontages = rows;
+			}
+			var key = !string.IsNullOrEmpty( propId ) && weaponMontages.TryGetValue( propId, out var found ) ? found : CrowbarMontage;
+			if ( handPoses.TryGetValue( key, out var cached ) ) return cached;
+			var crowbar = IdleBones( mount, CrowbarMontage );
+			var bones = key == CrowbarMontage ? crowbar : IdleBones( mount, key );
+			BonePose weapon = bones["weapon_R"], hand = bones["hand_R"];
+			var palm = System.Numerics.Vector3.Transform( crowbar["weapon_R"].Translation - crowbar["hand_R"].Translation, System.Numerics.Quaternion.Inverse( crowbar["hand_R"].Rotation ) );
+			var grip = System.Numerics.Vector3.Transform( hand.Translation + System.Numerics.Vector3.Transform( palm, hand.Rotation ) - weapon.Translation, System.Numerics.Quaternion.Inverse( weapon.Rotation ) );
+			var at = System.Numerics.Vector3.Transform( weapon.Translation, ArmsYaw ) - new System.Numerics.Vector3( 0, 0, ArmsDrop );
+			var turn = ArmsYaw * weapon.Rotation;
+			// Unreal (cm, +Y right) to s&box (inches, +Y left): mirror Y, which negates a quaternion's X and Z.
+			static Vector3 Inches( System.Numerics.Vector3 v ) => new( v.X * UnrealSpace.Scale, -v.Y * UnrealSpace.Scale, v.Z * UnrealSpace.Scale );
+			return handPoses[key] = new HandPose( new Transform( Inches( at ), new Rotation( -turn.X, turn.Y, -turn.Z, turn.W ) ), Inches( grip ) );
+		}
+		catch ( Exception ex )
+		{
+			Sandbox.Internal.GlobalGameNamespace.Log.Warning( $"VotV hold pose for {propId}: {ex.Message}" );
+			return null;
+		}
+	}
+
+	/// <summary>FP_arms bones by name, in component space (Unreal cm), at the start of the montage's first segment (its "idle" section).</summary>
+	static Dictionary<string, BonePose> IdleBones( VotvMount mount, string montagePath )
+	{
+		static string Package( string objectPath )
+		{
+			var dot = objectPath.LastIndexOf( '.' );
+			return VotvMount.ToPakPath( dot > objectPath.LastIndexOf( '/' ) ? objectPath[..dot] : objectPath );
+		}
+		var montage = mount.Open( Package( montagePath ) );
+		var props = PropertyReader.ReadTagged( montage, montage.ExportReader( montage.FindExport( "AnimMontage" ) ) );
+		var segment = (PropertyBag)((PropertyBag)props.Array( "SlotAnimTracks" )[0]).Struct( "AnimTrack" ).Array( "AnimSegments" )[0];
+		var sequence = AnimSequenceReader.Read( mount.Open( Package( montage.ImportPackagePath( segment.Get<ObjectRef>( "AnimReference" ).Index ) ) ) );
+		// Tracks address the USkeleton; missing keys fall back to the mesh's reference pose (the USkeleton's is in other units).
+		var source = SkeletonReader.Read( mount.Open( Package( sequence.SkeletonPath ) ) );
+		var skeleton = SkeletalMeshReader.ReadSkinned( mount.Open( Package( ArmsMesh ) ) ).Skeleton;
+		var tracks = new AnimSequenceData.Track[skeleton.Bones.Count];
+		foreach ( var track in sequence.Tracks )
+			if ( (uint)track.SkeletonBoneIndex < source.Bones.Count && skeleton.NameToIndex.TryGetValue( source.Bones[track.SkeletonBoneIndex].Name, out var index ) )
+				tracks[index] = track;
+		var pose = new BonePose[tracks.Length];
+		var bones = new Dictionary<string, BonePose>();
+		for ( var i = 0; i < pose.Length; i++ )
+		{
+			var bone = skeleton.Bones[i];
+			var local = tracks[i] is { } t ? sequence.Sample( t, segment.Get( "AnimStartTime", 0f ), bone.BindPose ) : bone.BindPose;
+			// Parents come first in a reference skeleton.
+			if ( bone.ParentIndex >= 0 )
+			{
+				var up = pose[bone.ParentIndex];
+				local = new( System.Numerics.Quaternion.Normalize( up.Rotation * local.Rotation ),
+					System.Numerics.Vector3.Transform( local.Translation * up.Scale, up.Rotation ) + up.Translation, local.Scale * up.Scale );
+			}
+			bones[bone.Name] = pose[i] = local;
+		}
+		return bones;
+	}
+
+	// ---------------------------------------------------------------- swung tools, held like s&box's crowbar
+
+	/// <summary>
+	/// s&box's crowbar view model as the Sandbox game builds it (weapons/crowbar/crowbar_vm.prefab: v_crowbar with
+	/// v_first_person_arms_human bone-merged, body groups 21). Its graph animates and swings, but the rig itself is never drawn,
+	/// so only the arms show and the VotV tool takes the crowbar's place on hold_R. Null when the Sandbox assets aren't loaded.
+	/// </summary>
+	static SkinnedModelRenderer ToolRig()
+	{
+		var rigModel = Model.Load( "models/weapons/sbox_melee_crowbar/v_crowbar.vmdl" );
+		var armsModel = Model.Load( "models/first_person/v_first_person_arms_human.vmdl" );
+		if ( rigModel is null || rigModel.IsError || armsModel is null || armsModel.IsError ) return null;
+		var go = new GameObject( true, "VotV tool view model" ) { NetworkMode = NetworkMode.Never };
+		go.Tags.Add( "firstperson", "viewmodel" );
+		var rig = go.AddComponent<SkinnedModelRenderer>();
+		rig.CreateBoneObjects = true;
+		rig.Model = rigModel;
+		rig.RenderOptions.Game = false;
+		rig.RenderOptions.Overlay = false;
+		rig.RenderType = ModelRenderer.ShadowRenderType.Off;
+		var arms = new GameObject( go, true, "arms" ).AddComponent<SkinnedModelRenderer>();
+		arms.Model = armsModel;
+		arms.BodyGroups = 21;
+		arms.BoneMergeTarget = rig;
+		arms.RenderOptions.Game = false;
+		arms.RenderOptions.Overlay = true;
+		arms.RenderType = ModelRenderer.ShadowRenderType.Off;
+		return rig;
 	}
 
 	/// <summary>
-	/// How a tool sits in the right hand: its turn from the view, the grip as a fraction of the mesh bounds (placed at the
-	/// hand and swung about), and its longest side in inches. From the pak meshes' axes after the mount's Y mirror:
-	/// tools_hammer, tools_wrench, crowbar and newshovel run along +Z with the working end on top; the hammer's claw
-	/// points +X (face -X), the crowbar's hook curls to -X, the flashlight's lens is at -X, the wrench is flat in XZ,
-	/// newMetalDetector's coil is at the bottom with the arm cuff up and back (-X), and garbageBag_roll lies along X.
+	/// An item on a hold_R bone: its grip at the bone, turned 180° like the Sandbox crowbar's world model (crowbar_wm.prefab).
+	/// VotV's tool meshes run along +Z, working end up, as w_crowbar does on hold_R.
 	/// </summary>
-	static (Rotation Turn, Vector3 Grip, float Size) Pose( VotvItemKind kind, Vector3 size ) => kind switch
+	static Transform OnHoldBone( Vector3 grip ) => new( -(Rotation.FromYaw( 180 ) * grip), Rotation.FromYaw( 180 ) );
+
+	/// <summary>The view with its depth scaled so a first-person model is framed as at <paramref name="halfFov"/>° (horizontal at 16:9), whatever the player's FOV or zoom.</summary>
+	static Transform Framed( CameraComponent camera, in CameraView view, float halfFov )
 	{
-		// Face forward, head tipped ahead of the hand, held low on the handle.
-		VotvItemKind.Hammer => (Rotation.FromPitch( 25 ) * Rotation.FromYaw( 180 ), new( .47f, .5f, .25f ), 14),
-		// Flat side to the camera, jaw up and leaning forward.
-		VotvItemKind.Wrench => (Rotation.FromPitch( 25 ) * Rotation.FromYaw( 90 ), new( .5f, .5f, .2f ), 12),
-		// Hook curling forward, held near the straight end.
-		VotvItemKind.Crowbar => (Rotation.FromPitch( 30 ) * Rotation.FromYaw( 180 ), new( .55f, .5f, .15f ), 20),
-		// Blade ahead and down, D-grip in the hand.
-		VotvItemKind.Shovel => (Rotation.FromPitch( 120 ), new( .5f, .5f, .05f ), 26),
-		VotvItemKind.Flashlight => (Rotation.FromYaw( 180 ), new( .3f, .5f, .5f ), 10),
-		// Held by the cuff, coil out in front near the ground.
-		VotvItemKind.MetalDetector => (Rotation.Identity, new( .15f, .5f, .8f ), 26),
-		VotvItemKind.TrashBag => (Rotation.FromYaw( 90 ), new( .5f, .5f, .5f ), 10),
-		// Rolled-up poster tube (cylinder runs along local Y) held angled forward in the right hand.
-		VotvItemKind.Poster => (Rotation.FromPitch( 18 ) * Rotation.FromYaw( 75 ), new( .5f, .5f, .5f ), 16),
-		// By the handle on top, spout forward.
-		VotvItemKind.GasCan => (Rotation.Identity, new( .5f, .5f, .85f ), 13),
-		// A flat pack or sheet (mre, papers) faces the camera instead of showing its edge.
-		VotvItemKind.Food or VotvItemKind.Paper or VotvItemKind.Generic when size.z < MathF.Min( size.x, size.y ) * .5f
-			=> (Rotation.FromPitch( -55 ), new( .5f, .5f, .5f ), 10),
-		_ => (Rotation.Identity, new( .5f, .5f, .5f ), 13)
-	};
+		var targetTan = MathF.Tan( halfFov * (MathF.PI / 180f) ) * (9f / 16f);
+		if ( camera.FovAxis == CameraComponent.Axis.Horizontal && camera.ScreenRect.Height > 0 )
+			targetTan *= camera.ScreenRect.Width / camera.ScreenRect.Height;
+		var depth = targetTan / MathF.Tan( Math.Clamp( view.FieldOfView, 1f, 179f ) * (MathF.PI / 360f) );
+		return view.Transform with { Scale = new Vector3( depth, 1f, 1f ) };
+	}
+
+	// ---------------------------------------------------------------- the hand, as every player sees it
+
+	sealed record InHand( GameObject Model, Vector3 Grip, bool Swings, string Key );
+	static readonly Dictionary<PlayerController, InHand> inHands = new();
+
+	/// <summary>Tells every machine (this one too) what is in this player's hand; empty for nothing.</summary>
+	void SendHeld( string model, string propId, bool swings )
+	{
+		heldSent = (model, propId, swings);
+		sinceHeldSent = 0;
+		if ( VotvWorldSync.Find( Scene ) is { } sync ) sync.ShowHeldItem( model, propId, swings );
+		else ShowInHand( Player, model, propId, swings );
+	}
+
+	/// <summary>Every machine: puts <paramref name="model"/> in <paramref name="player"/>'s right hand, or clears it.</summary>
+	internal static void ShowInHand( PlayerController player, string model, string propId, bool swings )
+	{
+		if ( !player.IsValid() ) return;
+		var key = $"{model}|{propId}|{swings}";
+		if ( inHands.TryGetValue( player, out var old ) )
+		{
+			if ( old.Key == key ) return;
+			if ( old.Model.IsValid() ) old.Model.Destroy();
+			inHands.Remove( player );
+			SetHoldType( player.Renderer, "none" );
+		}
+		// From the network: only mount or engine models.
+		if ( model is not { Length: > 0 and <= 260 } || !(model.StartsWith( "mount://votv/", StringComparison.OrdinalIgnoreCase ) || model.StartsWith( "models/", StringComparison.OrdinalIgnoreCase )) ) return;
+		if ( Model.Load( model ) is not { IsError: false } loaded ) return;
+		var go = new GameObject( false, "VotV item in hand" ) { NetworkMode = NetworkMode.Never };
+		go.AddComponent<ModelRenderer>().Model = loaded;
+		inHands[player] = new InHand( go, VotvHandPose( propId )?.Grip ?? Vector3.Zero, swings, key );
+	}
+
+	// The citizen may still run the legacy graph; PlayerController drives both kinds the same way.
+#pragma warning disable CS0618
+	/// <summary>Every machine: <paramref name="player"/>'s body plays its swing (the citizen graph's b_attack).</summary>
+	internal static void SwingInHand( PlayerController player )
+	{
+		var body = player.IsValid() ? player.Renderer : null;
+		if ( !body.IsValid() ) return;
+		if ( body.Animation.Graph != null ) body.Animation.Parameters.TryTrigger( "b_attack" );
+		else body.Set( "b_attack", true );
+	}
+
+	/// <summary>The holdtype the way PlayerController.UpdateWeaponHold sets it, for either kind of graph.</summary>
+	static void SetHoldType( SkinnedModelRenderer body, string hold )
+	{
+		if ( !body.IsValid() ) return;
+		if ( body.Animation.Graph != null ) body.Animation.Parameters.TrySet( "holdtype", hold );
+		else body.Set( "holdtype", hold );
+	}
+#pragma warning restore CS0618
+
+	/// <summary>Every frame: each player's item on their body's hold_R, posed with the citizen's melee or item hold. Not on our own body in first person.</summary>
+	static void PlaceInHands( PlayerController local )
+	{
+		foreach ( var (player, inHand) in inHands.ToArray() )
+		{
+			if ( !player.IsValid() || !inHand.Model.IsValid() )
+			{
+				if ( inHand.Model.IsValid() ) inHand.Model.Destroy();
+				inHands.Remove( player );
+				continue;
+			}
+			var body = player.Renderer;
+			var hand = Transform.Zero;
+			var shown = body.IsValid() && body.GameObject.Active && (player != local || player.ThirdPerson)
+				&& (body.TryGetBoneTransform( "hold_R", out hand ) || body.TryGetBoneTransform( "hold_r", out hand ));
+			inHand.Model.Enabled = shown;
+			if ( !shown ) continue;
+			inHand.Model.WorldTransform = hand.ToWorld( OnHoldBone( inHand.Grip ) );
+			SetHoldType( body, inHand.Swings ? "melee_weapons" : "holditem" );
+		}
+	}
 
 	public void Unequip()
 	{
@@ -199,7 +385,10 @@ sealed class VotvTools( VotvPlayerSystem system )
 		if ( held.IsValid() ) held.Destroy();
 		if ( handLight.IsValid() ) handLight.Destroy();
 		if ( posterGhost.IsValid() ) posterGhost.Destroy();
+		if ( toolRig.IsValid() ) toolRig.GameObject.Destroy();
 		held = handLight = posterGhost = null;
+		toolRig = null;
+		if ( !string.IsNullOrEmpty( heldSent.Model ) ) SendHeld( "", "", false );
 		swingImpact = null;
 		swingConnected = false;
 		swingHitAt = swingHitTime = 0;
@@ -210,12 +399,6 @@ sealed class VotvTools( VotvPlayerSystem system )
 	}
 
 	void AddPunch( float pitch, float yaw, float roll ) => punchVel += new Vector3( pitch, yaw, roll ) * VotvSettings.ViewPunch;
-
-	static float SmoothStep( float a, float b, float x )
-	{
-		var t = Math.Clamp( (x - a) / MathF.Max( b - a, 1e-4f ), 0f, 1f );
-		return t * t * (3f - 2f * t);
-	}
 
 	public void PunchCamera( ref CameraView view )
 	{
@@ -233,76 +416,42 @@ sealed class VotvTools( VotvPlayerSystem system )
 	public void PlaceHeld( CameraComponent camera, in CameraView view )
 	{
 		var visible = system.IsVotvMode && !system.Movement.Seated && !system.Survival.Sleeping && !system.Dream.Active && Player.IsValid() && !Player.ThirdPerson;
-		if ( held.IsValid() )
+		if ( toolRig.IsValid() && held.IsValid() )
+		{
+			// A swung tool: the crowbar rig at the eye, framed as Sandbox's ViewModel does (FieldOfView 90), the tool on its hand.
+			toolRig.GameObject.Enabled = visible;
+			toolRig.WorldTransform = Framed( camera, view, 45f );
+			toolRig.Transform.ClearInterpolation();
+			if ( toolRig.GetBoneObject( "hold_R" ) is { } hand && held.Parent != hand )
+			{
+				held.SetParent( hand, false );
+				held.LocalTransform = OnHoldBone( heldPose.Grip );
+			}
+			held.Enabled = visible && held.Parent != Scene;
+		}
+		else if ( held.IsValid() )
 		{
 			held.Enabled = visible;
-			var kind = Item?.Kind;
 			var t = (float)sinceSwing;
 			if ( swingConnected )
 				t = MathF.Min( t, swingHitAt ) + MathF.Max( 0, t - swingHitTime - Hitstop );
 			var u = t / swingDuration;
 			var swingRot = Rotation.Identity;
 			var handOff = Vector3.Zero;
-
 			if ( u < 1 )
 			{
-				if ( kind is VotvItemKind.Crowbar or VotvItemKind.Tool )
-				{
-					var dir = swingSlash ? -1f : 1f;
-					var windup = 1f - SmoothStep( .19f, SlashStrike, u );
-					windup *= SmoothStep( 0f, .19f, u );
-					var strike = SmoothStep( .19f, SlashStrike, u );
-					var follow = SmoothStep( SlashStrike, .52f, u );
-					var recovery = 1f - SmoothStep( SlashStrike, 1f, u );
-					var recoil = swingConnected ? MathF.Sin( follow * MathF.PI ) : -follow;
-					var pitch = (-28f * windup + (53f - 28f * recoil) * strike) * recovery;
-					var yaw = (-12f * windup + (26f - 14f * recoil) * strike) * dir * recovery;
-					var roll = (-20f * windup + (43f - 22f * recoil) * strike) * dir * recovery;
-					swingRot = Rotation.FromYaw( yaw ) * Rotation.FromPitch( pitch ) * Rotation.FromRoll( roll );
-					handOff = new Vector3( -3f * windup + (7f - 3f * recoil) * strike,
-						2f * windup - (6f - 4f * recoil) * strike, 3f * windup - (2f - 3f * recoil) * strike ) * recovery;
-				}
-				else if ( kind is VotvItemKind.Hammer or VotvItemKind.Wrench or VotvItemKind.Shovel )
-				{
-					float s;
-					if ( u < .20f ) s = -.25f * SmoothStep( 0f, .20f, u );
-					else if ( u < WorkStrike ) s = -.25f + 1.25f * MathF.Pow( (u - .20f) / (WorkStrike - .20f), .65f );
-					else s = 1f - SmoothStep( WorkStrike, 1f, u );
-					if ( swingConnected && u >= WorkStrike )
-						s -= .28f * MathF.Sin( Math.Clamp( (u - WorkStrike) / .27f, 0f, 1f ) * MathF.PI );
-					swingRot = kind switch
-					{
-						VotvItemKind.Wrench => Rotation.FromRoll( s * 65f ) * Rotation.FromPitch( s * 25f ),
-						VotvItemKind.Hammer => Rotation.FromPitch( s * 55f ) * Rotation.FromYaw( s * 14f ),
-						_ => Rotation.FromPitch( s * 38f ) * Rotation.FromYaw( s * 18f )
-					};
-					handOff = new Vector3( s * 6f, -s * 4f, -s * 2f );
-				}
-				else
-				{
-					var swing = MathF.Sin( u * MathF.PI );
-					swingRot = Rotation.FromPitch( swing * 55f );
-					handOff = new Vector3( swing * 8f, 0, -swing * 4f );
-				}
+				var swing = MathF.Sin( u * MathF.PI );
+				swingRot = Rotation.FromPitch( swing * 55f );
+				handOff = new Vector3( swing * 8f, 0, -swing * 4f );
 			}
-
-			var grip = kind switch
-			{
-				VotvItemKind.Hammer => new Vector3( 16, -7.5f, -7 ),
-				VotvItemKind.Wrench => new Vector3( 17, -7.5f, -7 ),
-				VotvItemKind.Crowbar or VotvItemKind.Tool => new Vector3( 18, -9, -9 ),
-				_ => new Vector3( 20, -9, -8 )
-			};
-			var turn = swingRot * heldTurn;
-			var local = new Transform( grip + new Vector3( handOff.x, -handOff.y, handOff.z ) - turn * (heldCenter * heldScale), turn, heldScale );
-			// Remap view-space depth so zoom and the player's world FOV leave held-item framing alone.
-			var targetTan = MathF.Tan( 44f * (MathF.PI / 180f) ) * (9f / 16f);
-			if ( camera.FovAxis == CameraComponent.Axis.Horizontal && camera.ScreenRect.Height > 0 )
-				targetTan *= camera.ScreenRect.Width / camera.ScreenRect.Height;
-			var depth = targetTan / MathF.Tan( Math.Clamp( view.FieldOfView, 1f, 179f ) * (MathF.PI / 360f) );
-			held.WorldTransform = (view.Transform with { Scale = new Vector3( depth, 1f, 1f ) }).ToWorld( local );
+			// VotV's spot, swung about the hand; framed as VotV's camera shows it (mainPlayer Camera FieldOfView 100).
+			var local = new Transform( heldPose.View.Position + handOff, swingRot * heldPose.View.Rotation );
+			held.WorldTransform = Framed( camera, view, 50f ).ToWorld( local );
 			held.Transform.ClearInterpolation();
 		}
+		if ( Networking.IsActive && !string.IsNullOrEmpty( heldSent.Model ) && sinceHeldSent > 5 )
+			SendHeld( heldSent.Model, heldSent.PropId, heldSent.Swings ); // for players who joined since
+		PlaceInHands( Player );
 		if ( handLight.IsValid() )
 		{
 			handLight.WorldPosition = VotvMovement.FlashlightOrigin( Scene, Player, view, 8f, -5f );
@@ -418,7 +567,8 @@ sealed class VotvTools( VotvPlayerSystem system )
 			if ( !Swing( .45f ) ) return true;
 			var hit = Aim( 120f );
 			var pot = hit.Hit ? hit.GameObject?.GetComponentInParent<VotvFarmPot>() : null;
-			pot ??= Scene.GetAllComponents<VotvFarmPot>().Where( p => p.IsValid() && p.WorldPosition.Distance( Player.WorldPosition ) < 110f ).MinBy( p => p.WorldPosition.Distance( Player.WorldPosition ) );
+			if ( pot is { NeedsDirt: true } ) { system.Toast( VotvFarmPot.NeedsDirtMessage ); return true; }
+			pot ??= Scene.GetAllComponents<VotvFarmPot>().Where( p => p.IsValid() && !p.NeedsDirt && p.WorldPosition.Distance( Player.WorldPosition ) < 110f ).MinBy( p => p.WorldPosition.Distance( Player.WorldPosition ) );
 			if ( pot.IsValid() ) { pot.RequestWater( .75f ); system.Toast( "Watered plant!" ); }
 			else system.Toast( "Aim at a planter pot or garden plot to water." );
 			return true;
@@ -430,6 +580,7 @@ sealed class VotvTools( VotvPlayerSystem system )
 			if ( !Swing( .45f ) ) return true;
 			var hit = Aim( 120f );
 			var pot = hit.Hit ? hit.GameObject?.GetComponentInParent<VotvFarmPot>() : null;
+			if ( pot is { NeedsDirt: true } ) { system.Toast( VotvFarmPot.NeedsDirtMessage ); return true; }
 			if ( pot.IsValid() && !pot.HasPlant )
 			{
 				pot.RequestPlant( seedId );
@@ -976,9 +1127,11 @@ sealed class VotvTools( VotvPlayerSystem system )
 		var roach = odds.Roach;
 		var count = 0;
 		var bad = false;
+		var onlyCrackers = true;
 		foreach ( var (id, weight) in MrePool )
 		{
 			if ( Random.Shared.Float( 0, 1 ) >= weight * .9f ) continue;
+			if ( id != "mrefood_4" ) onlyCrackers = false;
 			var item = VotvItem.FromName( id );
 			item.Kind = VotvItemKind.Food;
 			if ( Random.Shared.Float( 0, 1 ) < odds.Poison ) { item.DisplayName += " (poisoned)"; bad = true; }
@@ -995,6 +1148,11 @@ sealed class VotvTools( VotvPlayerSystem system )
 			SpawnItem( item, position, rotation, push );
 			count++;
 		}
+		// prop_food_mre (1767-1901): every entry rolled in = 'jackpot'; one cracker (mrefood_4) and nothing else = 'rippedOff'
+		// (a second cracker flips spawnedCracker off, 2180-2205); nothing = 'robbed'.
+		if ( count == MrePool.Length ) VotvAdvancements.Report( Scene, "jackpot" );
+		else if ( count == 0 ) VotvAdvancements.Report( Scene, "robbed" );
+		else if ( count == 1 && onlyCrackers ) VotvAdvancements.Report( Scene, "rippedOff" );
 		system.Toast( count == 0 ? "The MRE was empty. Robbed!" : count == MrePool.Length ? "Jackpot! A full MRE."
 			: bad ? $"You unpacked the MRE ({count} items). Something smells off..." : $"You unpacked the MRE ({count} items)." );
 	}
@@ -1010,6 +1168,8 @@ sealed class VotvTools( VotvPlayerSystem system )
 		if ( item.Stashed.IsValid() && item.Stashed.GetComponent<VotvPropMeta>() is { } meta ) meta.UsesLeft = item.UsesLeft;
 		if ( item.UsesLeft > 0 ) { system.Inventory.ReportUse( item ); return; }
 		system.Inventory.Consume( item );
+		// cig (2595): a lit cigarette burning out is progressAchievement('500cigs'), 500 of them (not cigars or packs).
+		if ( string.Equals( item.PropId, "cig", StringComparison.OrdinalIgnoreCase ) ) VotvAdvancements.Report( Scene, "500cigs" );
 		system.Toast( $"You finished the {item.DisplayName.ToLowerInvariant()}." );
 	}
 
@@ -1080,6 +1240,14 @@ sealed class VotvTools( VotvPlayerSystem system )
 		StartSwing( duration, duration * strike, impact );
 		PlaySwingWhoosh( .7f, pitch );
 		AddPunch( -5f, swingSlash ? 3f : -3f, 0 );
+		// As Sandbox's MeleeWeapon: the graph picks its hit or miss swing as it starts.
+		if ( toolRig.IsValid() )
+		{
+			toolRig.Animation.Parameters.TrySet( "b_attack_has_hit", Aim( CrowbarReach ).Hit );
+			toolRig.Animation.Parameters.TryTrigger( "b_attack" );
+		}
+		if ( VotvWorldSync.Find( Scene ) is { } sync ) sync.SwingHeldItem();
+		else SwingInHand( Player );
 	}
 
 	void ConnectSwing( SceneTraceResult hit )
@@ -1237,9 +1405,8 @@ sealed class VotvTools( VotvPlayerSystem system )
 		Knock( hit, 80 );
 	}
 
-	static bool IsDoor( Component c ) => c.GetComponentInParent<VotvDoor>().IsValid()
-		|| c.GameObject.Name.Contains( "door", StringComparison.OrdinalIgnoreCase )
-		|| c.GetType().Name.Contains( "Door", StringComparison.Ordinal );
+	// prop_crowbar.activatePrying only works on a jammed door (door_pryable.crowbarOpen); any other door takes a plain hit (door.playerHitWith).
+	static bool IsJammedDoor( Component c ) => c.GetComponentInParent<VotvDoor>() is { Jammed: true };
 
 	void UseCrowbar() => StartMelee( .44f, SlashStrike, ResolveCrowbar );
 
@@ -1256,11 +1423,11 @@ sealed class VotvTools( VotvPlayerSystem system )
 			system.Toast( "Pried the nail loose" );
 			return;
 		}
-		if ( PressAimed( CrowbarReach, IsDoor ) )
+		// The door plays its own pry strain from the synced state (VotvDoor); the 4 s wood_scrape loop wave stacked per hit.
+		if ( PressAimed( CrowbarReach, IsJammedDoor ) )
 		{
 			if ( hit.Hit ) ConnectSwing( hit );
 			else ConnectSwing();
-			VotvAudio.PlayNetworked( PrySound, hit.Hit ? hit.HitPosition : Player.EyePosition, .65f );
 			return;
 		}
 		ResolveMeleeHit( CrowbarReach, CrowbarDamage, 2500f, crowbar: true );
@@ -1626,6 +1793,8 @@ sealed class VotvTools( VotvPlayerSystem system )
 			body.Sleeping = false;
 			raised++;
 		}
+		// The shovelful of dirt (a client's comes from the host's HostDig).
+		if ( Networking.IsHost ) VotvGarbagePile.SpawnDirt( hit.HitPosition );
 		if ( raised > 0 ) { system.Toast( $"You dug up {raised} object{(raised == 1 ? "" : "s")}." ); return; }
 
 		if ( !Networking.IsHost || Game.Random.Float() > .35f ) { system.Toast( "Just dirt." ); return; }

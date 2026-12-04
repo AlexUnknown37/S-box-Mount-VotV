@@ -240,6 +240,48 @@ public sealed partial class VotvWorldSync : Component
 		Tell( caller, hint ?? "Floppy inserted" );
 	}
 
+	// ---------------------------------------------------------------- drive slots (the desk's processing and playback ports, the drone console)
+
+	/// <summary>
+	/// The local player puts the drive in hand into the slot station <paramref name="station"/> (driveSlot playerUsedOn @1098:
+	/// simulateDrop at the port, then putDriveIn). The host brings back the very drive it was collected from, so its
+	/// recording comes along. False when no drive is in hand.
+	/// </summary>
+	internal static bool InsertHeldDrive( GameObject station )
+	{
+		if ( !station.IsValid() || Find( station.Scene ) is not { } sync ) return false;
+		var inventory = station.Scene.GetAllComponents<VotvPlayerSystem>().FirstOrDefault()?.Inventory;
+		if ( inventory?.Equipped is not { Kind: VotvItemKind.Drive } item ) return false;
+		if ( Networking.IsHost && item.InventoryId == Guid.Empty ) item.InventoryId = Guid.NewGuid();
+		sync.RequestDrive( station.Id, item.InventoryId );
+		return true;
+	}
+
+	[Rpc.Host]
+	public void RequestDrive( Guid station, Guid item )
+	{
+#if VOTV_TRUSTED
+		if ( Relay( nameof( RequestDrive ), ToHost, () => HostDrive( station, item ), station, item ) ) return;
+#endif
+		HostDrive( station, item );
+	}
+
+	void HostDrive( Guid target, Guid id )
+	{
+		if ( InventoryCaller() is not { } caller || Obj( target )?.GetComponent<VotvComputer>() is not { Station: "Processing" or "Playback" or "Drone" } station
+			|| !station.Active || station.Inserted.IsValid() || !VotvRpcGuard.CallerNear( Scene, station.WorldPosition, ActionReach )
+			|| FindCarried( caller, id ) is not { Kind: VotvItemKind.Drive } item ) return;
+		var port = Scene.GetAllComponents<VotvDriveSlot>().FirstOrDefault( s => s.Station == station )?.WorldTransform
+			?? new Transform( station.WorldPosition + Vector3.Up * 6, station.WorldRotation );
+		using var scope = Scene.Push();
+		var go = HostSpawn( item, port.Position, port.Rotation, Vector3.Zero );
+		if ( !go.IsValid() ) return;
+		Revoke( caller, item );
+		// A drive with no recording object (one that never was a world drive) is only put down, as VotV's cast fails.
+		if ( go.GetComponent<VotvComputer>() is { Station: "Drive" } drive ) VotvReceiver.Of( Scene )?.Insert( station, drive );
+		else Tell( caller, "drive insert error" );
+	}
+
 	// ---------------------------------------------------------------- food state
 
 	/// <summary>After this machine ate from or opened a world prop: gets the host to show everyone the same.</summary>
@@ -576,7 +618,7 @@ public sealed partial class VotvWorldSync : Component
 
 	// ---------------------------------------------------------------- shovel, trash bags, sponge
 
-	/// <summary>A client's shovel stroke: the host digs for buried spots there and tells them what came up.</summary>
+	/// <summary>A client's shovel stroke: the host digs for buried spots there and tells them what came up, else leaves a dirt clump on plain ground.</summary>
 	[Rpc.Host]
 	public void RequestDig( Vector3 point )
 	{
@@ -590,7 +632,12 @@ public sealed partial class VotvWorldSync : Component
 	{
 		if ( !Networking.IsHost || !VotvRpcGuard.CallerNear( Scene, point, ActionReach ) ) return;
 		var caller = VotvRpcGuard.Caller( Scene );
-		if ( VotvShared.DigAt?.Invoke( point, 48 ) is { } found ) Tell( caller, found );
+		if ( VotvShared.DigAt?.Invoke( point, 48 ) is { } found ) { Tell( caller, found ); return; }
+		// Plain ground only, as VotvTools.ResolveDig checks on the digger's side: not a wall, a prop or a pile.
+		var ground = Scene.Trace.Ray( point + Vector3.Up * 4, point + Vector3.Down * 4 ).WithoutTags( "trigger" ).Run();
+		if ( !ground.Hit || ground.Normal.z < .5f || ground.GameObject?.GetComponentInParent<Rigidbody>() is not null ) return;
+		using var scope = Scene.Push();
+		VotvGarbagePile.SpawnDirt( point );
 	}
 
 	/// <summary>The trash bag roll on a pile: the host removes the pile for everyone and leaves a filled bag.</summary>

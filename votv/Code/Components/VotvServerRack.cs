@@ -159,11 +159,12 @@ public sealed partial class VotvServerRack : Component, Component.IPressable
 	string TerminalKind => $"server {Name}";
 	bool TerminalOpen => terminal.IsValid() && terminal.ModalKind == TerminalKind;
 
-	internal bool OpenTerminal( PlayerController player )
+	/// <param name="minigame">VotV's serverBox @minigame (0-7, the same order as <see cref="MinigameKind"/>), or -1 for a random one.</param>
+	internal bool OpenTerminal( PlayerController player, int minigame = -1 )
 	{
 		var system = Scene.GetAllComponents<VotvPlayerSystem>().FirstOrDefault();
 		if ( !system.IsValid() ) return false;
-		kind = ForcedMinigame is >= 0 and <= 7 ? (MinigameKind)ForcedMinigame : (MinigameKind)Random.Shared.Next( 8 );
+		kind = ForcedMinigame is >= 0 and <= 7 ? (MinigameKind)ForcedMinigame : minigame is >= 0 and <= 7 ? (MinigameKind)minigame : (MinigameKind)Random.Shared.Next( 8 );
 		Prepare( kind );
 		(solved, sinceOpened, terminal) = (null, 0, system);
 		system.OpenModal( TerminalKind, Build,

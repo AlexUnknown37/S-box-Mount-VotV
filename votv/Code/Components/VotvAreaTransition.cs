@@ -56,6 +56,8 @@ public sealed class VotvAreaTransition : Component, Component.ITriggerListener
 
 		Teleport( player, target );
 		LastTeleport[id] = 0;
+		// VotV reloads untitled_1 on the way back, re-running the den's BeginPlay checks.
+		if ( Exit ) VotvAntibreatherDen.ReturnedFromCaves( Scene );
 	}
 
 	/// <summary>Where the player stands now, stepped back out of this trigger and put on the ground.</summary>

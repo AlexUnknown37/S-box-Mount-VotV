@@ -11,6 +11,7 @@ var pakPath = Environment.GetEnvironmentVariable("VOTV_PAK") ??
 var output = Path.GetFullPath("tools/kismet-dump/out");
 Directory.CreateDirectory(output);
 using var pak = new UnrealPak(File.OpenRead(pakPath));
+if (args.FirstOrDefault() == "--fingerprint") { Fingerprint.Run(pak, args.ElementAtOrDefault(1)); return; }
 var provider = new DefaultFileProvider(Path.GetDirectoryName(pakPath)!, SearchOption.TopDirectoryOnly,
     new VersionContainer(EGame.GAME_UE4_27));
 provider.RegisterVfs(Path.GetFullPath(pakPath));

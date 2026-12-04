@@ -345,11 +345,8 @@ sealed class VotvInteract( VotvPlayerSystem system )
 			else if ( target.Meta.IsValid() && target.Meta.GameObject == control.GameObject )
 			{
 				if ( CanGrab( target ) ) Menu.Add( (GrabLabel( go ), () => Grab( target )) );
-				if ( VotvInventory.CanCollect( go ) )
-				{
-					Menu.Add( ("Hold", () => HoldItem( go )) );
-					Menu.Add( ("Collect", () => system.Inventory.Collect( go )) );
-				}
+				if ( VotvInventory.CanHold( go ) ) Menu.Add( ("Hold", () => HoldItem( go )) );
+				if ( VotvInventory.CanCollect( go ) ) Menu.Add( ("Collect", () => system.Inventory.Collect( go )) );
 			}
 		}
 		else
@@ -362,6 +359,8 @@ sealed class VotvInteract( VotvPlayerSystem system )
 				Title = VotvInventory.Name( go );
 				var kind = meta.IsValid() ? meta.Kind : VotvItem.InferKind( go.Name, VotvInventory.ModelOf( go )?.ResourcePath );
 				var grab = CanGrab( target );
+				// VotV's two rules (ActorRules.PropRules): the hand wants canHold_, the pockets canCollect_; neither takes heavy_.
+				var hold = VotvInventory.CanHold( go );
 				var collect = VotvInventory.CanCollect( go );
 				var medical = VotvSurvival.Medical( meta?.PropId, meta?.ActorClass );
 				var medkit = medical != null;
@@ -392,11 +391,12 @@ sealed class VotvInteract( VotvPlayerSystem system )
 				Menu.Add( ("Equip", () => system.Inventory.CollectFor( go, 2 )) );
 				if ( medkit || food ) Title += Notes( meta, medical );
 				Title += ItemNotes( go, meta, kind );
-				if ( (locked || kind is not (VotvItemKind.Paper or VotvItemKind.Container)) && collect ) Menu.Add( (kind == VotvItemKind.Poster ? "Take" : "Hold", () => HoldItem( go )) );
+				// A container is held like any prop when list_props lets it be (canHold_, not heavy_: the suitcase yes, bins no).
+				if ( kind != VotvItemKind.Paper && hold ) Menu.Add( (kind == VotvItemKind.Poster ? "Take" : "Hold", () => HoldItem( go )) );
 				if ( grab ) Menu.Add( (GrabLabel( go ), () => Grab( target )) );
-				if ( kind == VotvItemKind.Paper && collect ) Menu.Add( ("Hold", () => HoldItem( go )) );
+				if ( kind == VotvItemKind.Paper && hold ) Menu.Add( ("Hold", () => HoldItem( go )) );
 				if ( collect ) Menu.Add( ("Collect", () => system.Inventory.Collect( go )) );
-				if ( !locked && !food && !medkit && kind is not (VotvItemKind.Paper or VotvItemKind.Container) && (collect || target.Pressable != null) )
+				if ( !locked && !food && !medkit && kind is not (VotvItemKind.Paper or VotvItemKind.Container) && (hold || target.Pressable != null) )
 					Menu.Add( ("Use", () =>
 					{
 						if ( target.Pressable is Component pressable ) Press( pressable );
@@ -503,11 +503,13 @@ sealed class VotvInteract( VotvPlayerSystem system )
 		if ( target.Meta.IsValid() && target.Meta.Kind == VotvItemKind.GarbagePile && target.Body.IsValid() ) return true;
 		// A reeled-in plug is placed, not simulated, until taken; one in an outlet is unplugged with E first.
 		if ( target.Body.IsValid() && target.Object.GetComponent<VotvPowerCord>() is { } cord ) return !cord.IsPluggedIn;
+		// A drive in a slot is pulled out first (its use); the host froze its body, which a client's copy doesn't show.
+		if ( target.Object.GetComponent<VotvComputer>() is { Docked: true } ) return false;
 		// Any loose body can be taken hold of; a heavy one is only dragged, and weakly the heavier it is.
 		if ( target.Body.IsValid() ) return target.Body.MotionEnabled;
-		// A wall poster is only a decal: it comes off the wall into the hand, never as a body.
-		return target.Meta.IsValid() && target.Meta.Kind != VotvItemKind.Poster
-			&& (VotvInventory.CanCollect( target.Object ) || (target.Meta.CanCollect && VotvInventory.IsHeavy( target.Object )));
+		// A bodyless prop the map let go of (a frozen or wall-stuck one): VotV grabs anything not @static, whatever its
+		// canHold_ / canCollect_ (ActorRules.PropRules). A wall poster is only a decal: it comes off into the hand, never as a body.
+		return target.Meta.IsValid() && target.Meta.Kind != VotvItemKind.Poster && VotvInventory.Free( target.Object );
 	}
 
 	static string GrabLabel( GameObject go ) => VotvInventory.IsHeavy( go ) ? "Drag (heavy)" : "Grab";
@@ -550,7 +552,8 @@ sealed class VotvInteract( VotvPlayerSystem system )
 		nearHold = 0;
 		body.Sleeping = false;
 		Menu.Clear();
-		VotvAudio.PlayNetworked( "pickup", target.Point );
+		// mainPlayer pickupObject (MP@99610..100337): the physmat's soft sound at half volume; none for VotV's default row.
+		VotvAudio.PlayNetworked( VotvModel.PhysSound( VotvInventory.ModelOf( body.GameObject ) ).Soft, target.Point, .5f, 1, 700, VotvAudio.DefaultAttenuation );
 		ShowGrabHint();
 	}
 

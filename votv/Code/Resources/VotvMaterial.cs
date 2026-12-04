@@ -93,7 +93,8 @@ class VotvMaterial( string pakPath ) : ResourceLoader<VotvMount>
 				tri.Set( "g_tTop", LoadTex( info.TriplanarTop ) ?? side );
 				tri.Set( "g_flTileScale", 1f / MathF.Max( (info.Size ?? 2048f) * UnrealSpace.Scale, 1f ) );
 				if ( info.SurfaceTint is { } tt ) tri.Set( "g_vColorTint", new Vector4( tt[0], tt[1], tt[2], 1f ) );
-				if ( info.Roughness is float tr ) tri.Set( "g_flRoughnessScaleFactor", Math.Clamp( tr, 0f, 1f ) );
+				// votv_triplanar uses the factor as roughness directly (shader default 0.85)
+				if ( info.SurfaceRoughness( false ) is float tr ) tri.Set( "g_flRoughnessScaleFactor", Math.Clamp( tr, 0f, 1f ) );
 				return tri;
 			}
 		}
@@ -124,7 +125,8 @@ class VotvMaterial( string pakPath ) : ResourceLoader<VotvMount>
 				if ( st is not null )
 					surface.Set( "g_vColorTint", new Vector4( st[0], st[1], st[2], 1f ) );
 				surface.Set( "g_flAlphaTestReference", info.BlendMode == "BLEND_Masked" ? 0.333f : 0f );
-				if ( info.Roughness is float sr ) surface.Set( "g_flRoughnessScaleFactor", Math.Clamp( sr, 0f, 1f ) );
+				// votv_surface uses the factor as roughness directly (shader default 0.75)
+				if ( info.SurfaceRoughness( placeholder ) is float sr ) surface.Set( "g_flRoughnessScaleFactor", Math.Clamp( sr, 0f, 1f ) );
 				if ( info.Metalness is float sm ) surface.Set( "g_flMetalness", Math.Clamp( sm, 0f, 1f ) );
 				return surface;
 			}
@@ -156,10 +158,8 @@ class VotvMaterial( string pakPath ) : ResourceLoader<VotvMount>
 			material.Set( "g_vColorTint", ShaderTint( tint ) );
 			material.Set( "g_flModelTintAmount", 1f );
 		}
-		if ( isPlaceholderScreen ) material.Set( "g_flRoughnessScaleFactor", 0.18f );
 
-		if ( info.Roughness is float roughness ) material.Set( "g_flRoughnessScaleFactor", Math.Clamp( roughness, 0f, 1f ) );
-		else if ( info.IsGlass ) material.Set( "g_flRoughnessScaleFactor", 0.05f ); // sharp reflections, no milky sheen
+		if ( info.SurfaceRoughness( isPlaceholderScreen ) is float r ) material.Set( "g_flRoughnessScaleFactor", ComplexRoughnessExponent( r ) );
 		if ( info.Metalness is float metalness ) material.Set( "g_flMetalness", Math.Clamp( metalness, 0f, 1f ) );
 
 		if ( !isPlaceholderScreen && LoadNormal( info.Normal ) is { } normal ) material.Set( "g_tNormal", normal );
@@ -242,7 +242,16 @@ class VotvMaterial( string pakPath ) : ResourceLoader<VotvMount>
 		return result;
 	}
 
-	// Unreal stores linear RGB. The complex shader decodes its tint uniforms from sRGB.
+	/// <summary>
+	/// complex.shader computes roughness = pow( g_tNormal.b, g_flRoughnessScaleFactor ) (sbox standard_pixel_processing.slangh,
+	/// legacy vr_shared_standard_ps_code.fxc:500), and default.vmat's packed roughness texel is its 0.5 default, so the
+	/// exponent for a target roughness is -log2( target ): 1 -> 0, 0.18 -> 2.47, 0.05 -> 4.32.
+	/// shortcut: assumes the stock 0.5 texel; a LoadNormal map puts its Z (~1) in .b so those stay fully rough, pack roughness into B if normal-mapped props matter.
+	/// </summary>
+	static float ComplexRoughnessExponent( float roughness ) => MathF.Max( 0f, -MathF.Log2( Math.Clamp( roughness, 0.01f, 1f ) ) );
+
+	// Unreal stores linear RGB. The complex shader decodes its tint uniforms from sRGB (SrgbGammaToLinear( g_vColorTint ) in
+	// sbox standard_vertex_processing.slangh); votv_surface/votv_triplanar multiply g_vColorTint raw, so they get linear.
 	static Vector4 ShaderTint( float[] rgba )
 	{
 		static float Srgb( float x ) => x <= 0.0031308f ? 12.92f * x : 1.055f * MathF.Pow( x, 1f / 2.4f ) - 0.055f;
@@ -260,9 +269,13 @@ sealed class MaterialInfo
 	public float? Strength, Roughness, Metalness, Opacity, Size;
 	public bool? UseColor, UseEmissive;
 	public bool HasExplicitEmission, HasEmissiveSlot;
+	public bool FullyRough; // the root UMaterial's bFullyRough: UE forces roughness 1 (mat_object, mat_map, mat_triplanar, mat_foliage*)
 	public string BlendMode;
 	public bool? TwoSided, ShadingUnlit;
 	public bool Unlit => ShadingUnlit == true;
+
+	/// <summary>Target roughness for every path: explicit `roughness` scalar > glass (sharp reflections, no milky sheen) > dark CRT glass > the root's bFullyRough.</summary>
+	public float? SurfaceRoughness( bool placeholderScreen ) => Roughness ?? (IsGlass ? 0.05f : placeholderScreen ? 0.18f : FullyRough ? 1f : null);
 
 	public bool IsWater => Root is "mat_water2" or "mat_waterriver" or "mat_water";
 	bool IsVoid => Root is "mat_void" or "mat_voidup" or "mat_space" or "mat_space2"; // black backdrops
@@ -274,6 +287,12 @@ sealed class MaterialInfo
 	{
 		var texName = BaseColor is not null ? FileName( BaseColor ) : "";
 		if ( texName is "00000000texture" or "tex_compassscr" ) return true;
+		return IsPlaceholderName( pakPath );
+	}
+
+	/// <summary>CRT screen materials replaced by dark glass. Some have a UI-domain parent, so the mount must still list them.</summary>
+	public static bool IsPlaceholderName( string pakPath )
+	{
 		var matName = FileName( pakPath );
 		return matName is "mat_tvscreen" or "inst_scanlines_compass" or "mat_frequency" or "mat_polarity"
 			|| matName.StartsWith( "inst_analogds_screen" );
@@ -390,6 +409,7 @@ sealed class MaterialInfo
 			if ( isBase )
 			{
 				info.Root = FileName( path );
+				info.FullyRough = props.Get( "bFullyRough", false );
 				for ( var i = 0; i < pkg.Imports.Count; i++ )
 					if ( pkg.Imports[i].ClassName == "Texture2D" && pkg.ImportPackagePath( -i - 1 ) is { } texture && texture.StartsWith( "/Game/" ) )
 						if ( !parameterTextures.Contains( texture ) && !IsAuxiliary( FileName( texture ) ) ) imports.Add( texture );

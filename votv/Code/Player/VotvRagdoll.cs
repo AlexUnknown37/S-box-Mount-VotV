@@ -41,7 +41,10 @@ sealed class VotvRagdoll( VotvPlayerSystem system )
 		// First, so the motion and duck state remembered below aren't the mantle's.
 		system.Movement.CancelClimb();
 		system.CloseModal();
+		// mainPlayer ragdollMode (@672 simulateDrop(false, false, true), @689 dropGrabObject): a fall, trip or knock-down lets
+		// go of the grabbed body and puts the item in hand down in the world, through the host so everyone sees it land.
 		system.Interact.Reset();
+		if ( system.Inventory.Equipped is { } inHand ) system.Inventory.Drop( inHand );
 		system.Tools.Unequip();
 
 		Active = true;

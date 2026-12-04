@@ -126,6 +126,8 @@ public sealed class WorldData
 		/// Intensity * (1 - (d/Radius)²)^<see cref="FalloffExponent"/>. Both on Unreal's internal brightness scale.
 		/// </summary>
 		public float Intensity;
+		/// <summary>The component's own Intensity property, in its authored units (what Blueprint SetIntensity values compare to).</summary>
+		public float Authored;
 		public bool InverseSquared;
 		public float FalloffExponent;
 		public float Radius, InnerCone, OuterCone;
@@ -208,6 +210,8 @@ public sealed class WorldData
 	public sealed class Decal
 	{
 		public string Material, Owner, OwnerClass;
+		/// <summary>The decal component's variable on its actor (grime_C's "Decal"): a translated actor binds it.</summary>
+		public string Component;
 		/// <summary>The "tex" a saved MaterialInstanceDynamic sets over <see cref="Material"/> (poster_C's picture), or null.</summary>
 		public string Texture;
 		/// <summary>The saved dynamic instance's "opacity" times its "alpha", 0..1.</summary>
@@ -305,12 +309,22 @@ public sealed class WorldData
 		/// <summary>One deterministic roll of <see cref="Loot"/>: "item xN" entries.</summary>
 		public List<string> Items = new();
 		public bool CanCollect = true;
+		/// <summary>
+		/// prop_C @static (never simulates: no grab, hand or stash) and @frozen or prop_wallAttachable @doStick (no physics
+		/// until the player takes it: playerGrabbed_pre wakes / unsticks it). prop_C.init simulates exactly when neither is set.
+		/// </summary>
+		public bool Static, Frozen;
 		/// <summary>prop_C @name: the list_props / list_breakableProps row ("wbox", "cubicle", "chair"), CDO-inherited.</summary>
 		public string PropId;
 		/// <summary>prop_C @doCastShadow, when @customShadows overrides the small/heavy setting.</summary>
 		public bool? ShadowOverride;
-		/// <summary>prop_container @locked (prop_container_sbox_C: sealed supply crate, smash it open).</summary>
+		/// <summary>prop_container @locked (prop_container_sbox_C: sealed supply crate, smash it open); prop_safe @locked.</summary>
 		public bool Locked;
+		/// <summary>prop_safe @password ("" rolls 8 random digits at BeginPlay) and @objects (list_props rows opened() spawns).</summary>
+		public string Password;
+		public List<string> Objects;
+		/// <summary>prop_emptyFillablePot @dirtLevel (a byte): dirt already in a placed empty pot.</summary>
+		public int DirtLevel;
 		/// <summary>prop_swinger_C hinge (docs/swinger-doors.md): ERigControlAxis letter (X/Y/Z) and pivot (@axisLocation) in the mesh's frame.</summary>
 		public string HingeAxis;
 		public float[] HingeLocation;
@@ -419,6 +433,40 @@ public sealed class WorldData
 	/// <summary>Export index of the persistent level's BSP (UModel), 0 if the level has none. See <see cref="BspReader"/>.</summary>
 	public int BspModel;
 
+	/// <summary>A placed Blueprint actor (outer Level): a Kismet preflight candidate (docs/blueprint-translation.md 3.7).</summary>
+	public sealed class Blueprint
+	{
+		/// <summary>ClassPath: the class package's pak path, e.g. VotV/Content/objects/lightswitch.</summary>
+		public string Name, Class, ClassPath;
+		/// <summary>1-based export index of the actor in the map (its placed properties seed the VM instance).</summary>
+		public int Export;
+		public UMatrix Transform;
+		/// <summary>Level actors its placed object properties name (top level and arrays), e.g. a light root's lamps.</summary>
+		public List<string> Refs = new();
+		/// <summary>Its scene components by SCS variable (the VM's component effects move, collide and sound through them).</summary>
+		public List<Part> Parts = new();
+	}
+
+	/// <summary>A placed Blueprint actor's scene component, as the map stores it (template values inherited).</summary>
+	public sealed class Part
+	{
+		/// <summary>SCS variable, component class, and the variable of its attach parent (null at the root).</summary>
+		public string Var, Class, Parent;
+		public UMatrix World;
+		/// <summary>RelativeLocation (Unreal cm, in the parent's space) and RelativeRotation (pitch, yaw, roll degrees).</summary>
+		public float[] Relative, Rotation;
+		/// <summary>Shapes: box half extent; sphere (r, r, r); capsule (r, r, half height). Null otherwise.</summary>
+		public float[] Extent;
+		/// <summary>Shapes: collision that blocks players (the rest only overlap or ignore).</summary>
+		public bool Blocks;
+		/// <summary>AudioComponent: its Sound asset path and multipliers.</summary>
+		public string Sound;
+		public float Volume = 1, Pitch = 1;
+	}
+	public List<Blueprint> Blueprints = new();
+	/// <summary>Actors the map builder runs in the Kismet VM (set before meshes are built); their meshes stay out of merged cells.</summary>
+	public HashSet<string> Interpreted = new( StringComparer.OrdinalIgnoreCase );
+
 	/// <summary>
 	/// droneSpline_C's SplineComponent (spline_2 in untitled_1): world-space points with their arrive/leave tangents
 	/// (Unreal cm, one InVal apart), from off the map (0) down to above the drop pad (last). Empty if the level has none.
@@ -444,6 +492,26 @@ public sealed class VotvStore
 
 	public Dictionary<string, Item> Items { get; } = new( StringComparer.OrdinalIgnoreCase );
 	public string Warning { get; private set; }
+	/// <summary>Rows left out of <see cref="Items"/> because buying them does nothing yet (<see cref="Unported"/>).</summary>
+	public int Hidden { get; private set; }
+
+	/// <summary>
+	/// Rows whose Blueprint is a machine or tool for a system this mount lacks and which have no other behaviour (docs/store-parity.md).
+	/// Dropping them here keeps them out of the laptop list and out of VotvReceiver.HostOrder's lookup.
+	/// </summary>
+	static readonly HashSet<string> Unported = new( StringComparer.OrdinalIgnoreCase )
+	{
+		// shortcut: hidden until waste processing (woodchipper_C chip/dropTrash) is ported, remove the row when it is
+		"woodchipper",
+		// shortcut: hidden until base construction (customWall_unfinished_C, list_customwalls) is ported, remove the row when it is
+		"wallbuilder",
+		// shortcut: hidden until battery charging (prop_batts charge, powered charger slots) is ported, remove the rows when it is
+		"batteryCharger", "carbatteryCharger",
+		// shortcut: hidden until the 3D printer (3dPrinterProcessor mesh printing) is ported, remove the rows when it is
+		"printer", "printer_d",
+		// shortcut: hidden until composting (prop_compostBucket_C checkFert) is ported, remove the row when it is
+		"compostB",
+	};
 
 	static readonly System.Runtime.CompilerServices.ConditionalWeakTable<UnrealPak, VotvStore> Cache = new();
 	public static VotvStore For( UnrealPak pak ) => Cache.GetValue( pak, Load );
@@ -464,6 +532,7 @@ public sealed class VotvStore
 				var texts = VotvCatalog.TextFields( pkg, r );
 				r.Position = start;
 				var row = PropertyReader.ReadTagged( pkg, r );
+				if ( Unported.Contains( id ) ) { store.Hidden++; continue; }
 				T F<T>( string prefix, T fallback = default ) => row.FirstOrDefault( kv => kv.Key.StartsWith( prefix, StringComparison.Ordinal ) ).Value is T v ? v : fallback;
 				var cls = F<ObjectRef>( "object_" ) is { Index: not 0 } o ? pkg.ObjectName( o.Index ) : null;
 				var asProp = F<string>( "asProp_" );
@@ -545,6 +614,15 @@ public static class ActorRules
 				return true;
 		return false;
 	}
+
+	/// <summary>
+	/// What the player may do with a prop_C (docs/grab-and-drives.md), from its @static flag and its list_props row.
+	/// Grab: lookAt / useAction@2620 grab anything simulating (a frozen or stuck one wakes first), so all but @static.
+	/// Drag: pickupObject@101065 sends heavy_ to the heavy drag. Hold: Hold Object@2126/2186 wants canHold_ and not heavy_.
+	/// Collect: propInventory.addObject@707/752 wants canCollect_ and not heavy_ (and the volume to fit, checked at run time).
+	/// </summary>
+	public static (bool Grab, bool Drag, bool Hold, bool Collect) PropRules( bool isStatic, bool heavy, bool canHold, bool canCollect )
+		=> (!isStatic, !isStatic && heavy, !isStatic && !heavy && canHold, !isStatic && !heavy && canCollect);
 
 	/// <summary>The base station a mesh is (the map builder adds VotvComputer to it), or null.</summary>
 	public static string Station( string mesh, string owner ) => mesh.Split( '/' ).Last().ToLowerInvariant() switch
@@ -662,6 +740,7 @@ public sealed class WorldReader
 				ReadWorldControl( index, data );
 				if ( MachinePartClasses.Contains( e.ClassName ) ) ReadMachinePart( index, data );
 				if ( e.ClassName == "SplineComponent" && ClassOf( e.OuterIndex ) == "droneSpline_C" ) ReadDroneSpline( index, data );
+				if ( e.ClassIndex < 0 && _pkg.ClassName( e.ClassIndex ) == "BlueprintGeneratedClass" && ClassOf( e.OuterIndex ) == "Level" && !e.ObjectName.Contains( "_GEN_VARIABLE_" ) ) ReadBlueprint( index, data ); // last: a throw here skips only this (not child-actor templates)
 			}
 			catch ( Exception ex )
 			{
@@ -806,6 +885,7 @@ public sealed class WorldReader
 		{
 			Owner = _pkg.ObjectName( e.OuterIndex ),
 			OwnerClass = ownerClass,
+			Component = e.ObjectName,
 			Transform = World( index ),
 			Size = Inherited<float[]>( index, "DecalSize" ) ?? new[] { 128f, 256f, 256f },
 			SortOrder = InheritedValue( index, "SortOrder", 0 ),
@@ -1008,6 +1088,7 @@ public sealed class WorldReader
 			OwnerClass = ClassOf( e.OuterIndex ),
 			Color = (Inherited<float[]>( index, "LightColor" ) ?? new[] { 1f, 1f, 1f, 1f }).Select( ( c, i ) => i < 3 ? SrgbToLinear( c ) : c ).ToArray(),
 			Intensity = Brightness( index, type, inverseSquared ),
+			Authored = InheritedValue( index, "Intensity", type == "Rect" ? 4f : 5000f ),
 			InverseSquared = inverseSquared,
 			FalloffExponent = InheritedValue( index, "LightFalloffExponent", 8f ),
 			Radius = InheritedValue( index, "AttenuationRadius", 1000f ),
@@ -1186,6 +1267,39 @@ public sealed class WorldReader
 		data.Controls.Add( control );
 	}
 
+	void ReadBlueprint( int index, WorldData data )
+	{
+		var e = _pkg.Exports[index - 1];
+		var b = new WorldData.Blueprint { Name = e.ObjectName, Class = e.ClassName, ClassPath = KismetVm.PakPath( _pkg.ImportPackagePath( e.ClassIndex ) ?? "" ), Export = index, Transform = ActorTransform( index ) };
+		foreach ( var v in Props( index ).Values )
+			foreach ( var r in v is List<object> l ? l.OfType<ObjectRef>() : v is ObjectRef one ? new[] { one } : Enumerable.Empty<ObjectRef>() )
+				if ( r.Index > 0 && r.Index <= _pkg.Exports.Count && ClassOf( _pkg.Exports[r.Index - 1].OuterIndex ) == "Level" ) b.Refs.Add( _pkg.Exports[r.Index - 1].ObjectName );
+		// Component variables: object properties naming an export this actor owns (the SCS instances the map saved)
+		var parts = new Dictionary<int, WorldData.Part>();
+		foreach ( var (name, v) in Props( index ) )
+		{
+			if ( name == "RootComponent" || v is not ObjectRef { Index: > 0 } c || c.Index > _pkg.Exports.Count || _pkg.Exports[c.Index - 1].OuterIndex != index || parts.ContainsKey( c.Index ) ) continue;
+			var cls = _pkg.Exports[c.Index - 1].ClassName;
+			if ( !cls.EndsWith( "Component" ) || cls is "TimelineComponent" ) continue;
+			var part = parts[c.Index] = new WorldData.Part { Var = name, Class = cls, World = World( c.Index ), Relative = Inherited<float[]>( c.Index, "RelativeLocation" ) ?? new float[3],
+				Rotation = Inherited<float[]>( c.Index, "RelativeRotation" ) ?? new float[3] };
+			switch ( cls )
+			{
+				case "BoxComponent": part.Extent = Inherited<float[]>( c.Index, "BoxExtent" ) ?? new[] { 32f, 32f, 32f }; break;
+				case "SphereComponent": { var r = InheritedValue( c.Index, "SphereRadius", 32f ); part.Extent = new[] { r, r, r }; break; }
+				case "CapsuleComponent": { var r = InheritedValue( c.Index, "CapsuleRadius", 22f ); part.Extent = new[] { r, r, InheritedValue( c.Index, "CapsuleHalfHeight", 44f ) }; break; }
+				case "AudioComponent":
+					(part.Sound, part.Volume, part.Pitch) = (ResolvePath( c.Index, "Sound" ), InheritedValue( c.Index, "VolumeMultiplier", 1f ), InheritedValue( c.Index, "PitchMultiplier", 1f ));
+					break;
+			}
+			if ( part.Extent != null ) part.Blocks = BlocksPlayers( c.Index, "OverlapAllDynamic" ); // UShapeComponent's default profile
+		}
+		foreach ( var (i, part) in parts )
+			part.Parent = parts.GetValueOrDefault( Props( i ).Get<ObjectRef>( "AttachParent" ).Index )?.Var;
+		b.Parts.AddRange( parts.Values );
+		data.Blueprints.Add( b );
+	}
+
 	/// <summary>garage.set: Box extent (400,10,lerp(175,0,a)) at z 350-halfZ, i.e. it shrinks into the top as a goes 0..1.</summary>
 	void ReadGarage( int index, WorldData data )
 	{
@@ -1219,8 +1333,16 @@ public sealed class WorldReader
 		if ( InheritedValue( index, "customShadows", false ) )
 			prop.ShadowOverride = InheritedValue( index, "doCastShadow", false );
 		prop.Locked = InheritedValue( index, "locked", false );
-		// prop_microwaveDoor_C is a prop_swinger_C too (its CDO sets swingLimitAngle 60)
-		if ( e.ClassName.StartsWith( "prop_swinger", StringComparison.OrdinalIgnoreCase ) || e.ClassName == "prop_microwaveDoor_C" )
+		prop.Static = InheritedValue( index, "static", false );
+		prop.Frozen = InheritedValue( index, "frozen", false ) || InheritedValue( index, "doStick", false );
+		prop.DirtLevel = InheritedValue( index, "dirtLevel", (byte)0 );
+		if ( e.ClassName is "prop_safe_C" or "prop_safe_maid_C" )
+		{
+			prop.Password = InheritedValue( index, "password", "" );
+			prop.Objects = InheritedValue<List<object>>( index, "objects", null )?.OfType<string>().ToList() ?? new();
+		}
+		// prop_microwaveDoor_C and prop_safeDoor_C are prop_swinger_Cs too (their CDOs set swingLimitAngle 60)
+		if ( e.ClassName.StartsWith( "prop_swinger", StringComparison.OrdinalIgnoreCase ) || e.ClassName is "prop_microwaveDoor_C" or "prop_safeDoor_C" )
 		{
 			prop.HingeAxis = InheritedValue( index, "axis", "ERigControlAxis::Z" )[^1..];
 			prop.HingeLocation = InheritedValue<float[]>( index, "axisLocation", null ) ?? new float[3];
@@ -1685,7 +1807,7 @@ public sealed class WorldReader
 	/// Whether the component should be solid for players. Collision lives in BodyInstance (profile name and
 	/// CollisionEnabled), on the instance or its template; with neither set, static meshes default to BlockAll.
 	/// </summary>
-	bool BlocksPlayers( int index )
+	bool BlocksPlayers( int index, string defaultProfile = "BlockAll" )
 	{
 		// Instances save only the BodyInstance fields they change, so look each field up instance-first
 		var own = Props( index ).Struct( "BodyInstance" );
@@ -1696,7 +1818,7 @@ public sealed class WorldReader
 		var enabled = Field( "CollisionEnabled" ) ?? "";
 		if ( enabled.EndsWith( "NoCollision" ) || enabled.EndsWith( "QueryOnly" ) ) return false;
 
-		var profile = Field( "CollisionProfileName" ) ?? "BlockAll";
+		var profile = Field( "CollisionProfileName" ) ?? defaultProfile;
 		if ( profile == "Custom" )
 		{
 			// Custom responses list only the channels that differ from Block

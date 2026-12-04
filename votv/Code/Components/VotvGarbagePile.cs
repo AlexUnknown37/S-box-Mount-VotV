@@ -192,6 +192,20 @@ public sealed partial class VotvGarbagePile : Component
 		lastPosition = WorldPosition;
 	}
 
+	/// <summary>Host: a loose dirt clump (prop_dirtball, a garbage clump of chipType 9) where a shovel dug plain ground.</summary>
+	internal static void SpawnDirt( Vector3 at )
+	{
+		// shortcut: VotV keeps the dirtball on the shovel until thrown (useShovel / throwShovelItem); ours drops at the hole, upgrade when the shovel can hold an item.
+		if ( !Networking.IsHost || Sandbox.Mounting.Directory.Get( "votv" ) is not VotvMount mount ) return;
+		const int dirt = 9;
+		var transform = new Transform( at + Vector3.Up * 6, Rotation.FromYaw( Game.Random.Float( 0, 360 ) ), new Vector3( 1.25f, 1.25f, 1.05f ) );
+		var pile = Create( null, "Dirt clump (shovel)", transform, mount.MountUrl( Unreal.ActorRules.ChipPileMesh( dirt ), ".vmdl" ), mount.MountUrl( BallMesh, ".vmdl" ),
+			mount.MountUrl( ColliderMesh, ".vmdl" ), null, Unreal.ActorRules.ChipPileName( dirt ), "shovel", asBall: true );
+		if ( pile is null ) return;
+		pile.LaunchVelocity = Vector3.Up * 60;
+		if ( Networking.IsActive ) pile.GameObject.NetworkSpawn();
+	}
+
 	static Model Load( string url ) => string.IsNullOrEmpty( url ) ? null : Model.Load( url ) is { IsError: false } m ? m : null;
 
 	/// <summary>

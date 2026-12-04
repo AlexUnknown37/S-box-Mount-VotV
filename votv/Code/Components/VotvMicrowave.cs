@@ -37,6 +37,8 @@ public sealed partial class VotvMicrowave : Component, IVotvActivatable
 	/// <summary>The "Box" (local to this object): what's inside it gets microwaved.</summary>
 	[Property] public Transform Box { get; set; }
 	[Property] public Vector3 BoxExtents { get; set; }
+	/// <summary>A store-bought copy: its door is hung by the host after the body is spawned, and goes with it (VotvMap.HangBoughtDoor).</summary>
+	[Property] public bool Bought { get; set; }
 
 #pragma warning disable CS0618 // This DLL has no generated Sync setter; Query polling lets the engine observe changes.
 	[Sync( SyncFlags.FromHost | VotvSyncFlags.Poll )] public bool Running { get; set; }
@@ -45,7 +47,9 @@ public sealed partial class VotvMicrowave : Component, IVotvActivatable
 #pragma warning restore CS0618
 
 	float Timer => Timers[Math.Clamp( TimerMode, 0, Timers.Length - 1 )];
-	bool DoorOpen => Door.IsValid() && !Door.IsClosed;
+	// A bought copy's door is spawned by the host, so a client finds it by its frame.
+	VotvHingeDoor Hinge => Door.IsValid() || !Bought ? Door : Door = Scene.GetAllComponents<VotvHingeDoor>().FirstOrDefault( d => d.Frame == GameObject );
+	bool DoorOpen => Hinge.IsValid() && !Hinge.IsClosed;
 	/// <summary>Live through its cord; one without a cord (none could be made) keeps working as before.</summary>
 	public bool Powered => Cord is not { } cord || cord.IsPowered;
 	VotvPowerCord Cord => _cord.IsValid() ? _cord : _cord = VotvPowerCord.ForAppliance( GameObject );
@@ -79,6 +83,7 @@ public sealed partial class VotvMicrowave : Component, IVotvActivatable
 			body.MassOverride = 0;
 			body.MassOverride = mass;
 		}
+		if ( Bought && Networking.IsHost && !Door.IsValid() ) Door = VotvMap.HangBoughtDoor( GameObject );
 		// The map's cord_C (VotvMap.BuildCords) normally exists; a microwave without one gets its own, unplugged like VotV.
 		if ( Networking.IsHost && Cord is null ) VotvPowerCord.Attach( GameObject, CordAnchor * UnrealSpace.Scale, 300 * UnrealSpace.Scale );
 	}
@@ -208,6 +213,11 @@ public sealed partial class VotvMicrowave : Component, IVotvActivatable
 		if ( Light.IsValid() ) Light.GameObject.Enabled = on; // VotvLightCuller owns Light.Enabled
 		_loop?.Stop();
 		_loop = on ? VotvAudio.Loop( Loop, WorldTransform.PointToWorld( Box.Position ), 0.5f ) : null;
+	}
+
+	protected override void OnDestroy()
+	{
+		if ( Bought && Networking.IsHost && Door.IsValid() ) Door.GameObject.Destroy();
 	}
 
 	protected override void OnDisabled()

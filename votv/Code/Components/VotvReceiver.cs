@@ -41,6 +41,8 @@ public sealed partial class VotvReceiver : Component
 
 	bool appliedLights = true;
 	internal SignalReceiver Simulation { get; private set; }
+	/// <summary>The five breakers (calc, download, coords, playback, lights); the light state alone when there is no simulation.</summary>
+	internal bool[] Breakers => Simulation?.ExportBreakerStates() ?? new[] { LightingOn, LightingOn, LightingOn, LightingOn, LightingOn };
 	float nextDisplay;
 	int sentLists = -1;
 	VotvDish[] dishes;
@@ -106,51 +108,12 @@ public sealed partial class VotvReceiver : Component
 			return;
 		}
 		// Drives go in and out by hand, powered or not (module swaps need the desk breakers off). The recording lives on
-		// the drive's own VotvComputer.Media, so it survives every carry, slot and eject.
-		if ( command is "take" or "insert" or "insertheld" or "eject" )
+		// the drive's own VotvComputer.Media, so it survives every carry, slot and eject. A drive goes in by touching the
+		// port (VotvDriveSlot) or from the hand (VotvWorldSync.InsertHeldDrive); use on it or on its slot pulls it out.
+		if ( command is "take" or "eject" )
 		{
-			var held = computers.FirstOrDefault( c => c.IsValid() && c.Carrier == player );
-			if ( command == "take" && station.Station == "Drive" )
-			{
-				// Using a drive that sits in a slot pulls it back out (driveSlot driveOut).
-				if ( station.Dock.IsValid() ) { if ( held == null ) Eject( station.Dock, player ); else station.Notify( "Your hands are full: put the other drive down first" ); }
-				else if ( held == station ) PutDown( station );
-				else if ( held != null ) station.Notify( "You are already holding a drive" );
-				else if ( !station.Carrier.IsValid() )
-				{
-					station.Carrier = player;
-					station.Notify( $"Holding drive ({DriveLabel( station.Media )}): press E on a Playback, Processing or Drone drive slot" );
-				}
-				return;
-			}
-			if ( station.Station is "Processing" or "Playback" or "Drone" )
-			{
-				// An inventory drive (VotvShared.HeldItemKind) has no world object: it goes in as a fresh blank drive.
-				if ( command == "insertheld" && held == null && !station.Inserted.IsValid() ) held = BlankDrive( station );
-				if ( command is "insert" or "insertheld" )
-				{
-					if ( station.Inserted.IsValid() ) { station.Notify( "The slot already has a drive: press E on it to eject" ); return; }
-					if ( held == null ) { station.Notify( "You aren't holding a drive: press E on one to pick it up" ); return; }
-					station.Inserted = held;
-					held.Dock = station;
-					held.Carrier = null;
-					var slot = Scene.GetAllComponents<VotvDriveSlot>().FirstOrDefault( s => s.Station == station );
-					if ( slot != null ) slot.Seat( held, player );
-					else held.WorldPosition = station.WorldPosition + Vector3.Up * 6;
-					if ( station.Station == "Processing" ) Simulation.AutoProcess( held.Media );
-					station.Notify( $"Drive inserted ({DriveLabel( held.Media )})" + station.Station switch
-					{
-						"Playback" => held.Media.Content == null ? ": press Import/Export to copy the selected signal onto it" : ": press Import/Export to import it",
-						"Processing" => held.Media.Content == null ? ": it is blank" : ": press Start to process it",
-						_ => ": open the door and call the drone to sell it"
-					} );
-				}
-				if ( command == "eject" && station.Inserted.IsValid() )
-				{
-					if ( held != null ) station.Notify( "Your hands are full" );
-					else Eject( station, player );
-				}
-			}
+			if ( command == "take" && station.Station == "Drive" && station.Dock.IsValid() ) Eject( station.Dock );
+			else if ( command == "eject" && station.Station is "Processing" or "Playback" or "Drone" && station.Inserted.IsValid() ) Eject( station );
 			return;
 		}
 		if ( !Simulation.Powered( station.Station ) ) { station.Notify( "No power: check the breakers" ); return; }
@@ -169,24 +132,47 @@ public sealed partial class VotvReceiver : Component
 
 	static string DriveLabel( SignalReceiver.Drive drive ) => drive.Content == null ? "blank" : $"{drive.Content.Data.Name} Lv{drive.Content.Level}";
 
-	void Eject( VotvComputer station, PlayerController player )
+	/// <summary>
+	/// Host: driveSlot putDriveIn (@271..797): the drive is frozen in the port (setPropProps frozen), whoever grabbed it lets
+	/// go (dropGrabObject; a client's grab ends as the host takes the body back), and a processing slot starts on it.
+	/// </summary>
+	internal void Insert( VotvComputer station, VotvComputer drive )
 	{
-		var drive = station.Inserted;
-		drive.Carrier = player;
-		drive.Dock = null;
-		station.Inserted = null;
-		if ( station.Station == "Processing" ) Simulation.ProcessingDrive = null;
-		drive.Notify( $"Ejected drive ({DriveLabel( drive.Media )})" );
+		if ( !Networking.IsHost || computers == null || !station.IsValid() || !drive.IsValid() || station.Inserted.IsValid() || drive.Dock.IsValid() ) return;
+		if ( drive.GameObject.Network.Active && drive.IsProxy ) drive.GameObject.Network.DropOwnership();
+		if ( drive.GetComponent<Rigidbody>() is { } body ) body.MotionEnabled = false;
+		station.Inserted = drive;
+		(drive.Dock, drive.Docked) = (station, true);
+		if ( !computers.Contains( drive ) ) computers = computers.Append( drive ).ToArray();
+		var slot = Scene.GetAllComponents<VotvDriveSlot>().FirstOrDefault( s => s.Station == station );
+		// shortcut: aligned to the drivePort box; check in game that the cooked drive mesh faces the slot this way.
+		drive.WorldTransform = slot.IsValid() ? slot.WorldTransform.WithScale( drive.WorldScale ) : new Transform( station.WorldPosition + Vector3.Up * 6, drive.WorldRotation, drive.WorldScale );
+		drive.Transform.ClearInterpolation();
+		if ( station.Station == "Processing" ) Simulation.AutoProcess( drive.Media );
+		station.Notify( $"Drive inserted ({DriveLabel( drive.Media )})" + station.Station switch
+		{
+			"Playback" => drive.Media.Content == null ? ": press Import/Export to copy the selected signal onto it" : ": press Import/Export to import it",
+			"Processing" => drive.Media.Content == null ? ": it is blank" : ": press Start to process it",
+			_ => ": open the door and call the drone to sell it"
+		} );
 	}
 
-	/// <summary>Drops a carried drive onto whatever is below it.</summary>
-	void PutDown( VotvComputer drive )
+	/// <summary>
+	/// Host: prop_drive driveAction (@220..315) and driveSlot drivePulledOut (@929): the drive comes 8 cm up out of the port
+	/// with its physics back on, a loose prop again; the slot won't take it back until it has left the port.
+	/// </summary>
+	internal void Eject( VotvComputer station )
 	{
-		drive.Carrier = null;
-		var from = drive.WorldPosition;
-		var hit = Scene.Trace.Ray( from, from + Vector3.Down * 200 ).IgnoreGameObjectHierarchy( drive.GameObject ).WithoutTags( "player" ).Run();
-		if ( hit.Hit ) drive.WorldPosition = hit.HitPosition + Vector3.Up * 1;
-		drive.Notify( "Drive put down" );
+		var drive = station.Inserted;
+		station.Inserted = null;
+		if ( station.Station == "Processing" ) Simulation.ProcessingDrive = null;
+		if ( !drive.IsValid() ) return;
+		(drive.Dock, drive.Docked) = (null, false);
+		drive.WorldPosition += drive.WorldRotation.Up * 8 * UnrealSpace.Scale;
+		drive.Transform.ClearInterpolation();
+		if ( drive.GetComponent<Rigidbody>() is { } body ) (body.MotionEnabled, body.Sleeping) = (true, false);
+		if ( Scene.GetAllComponents<VotvDriveSlot>().FirstOrDefault( s => s.Station == station ) is { } slot ) slot.Detached = drive;
+		drive.Notify( $"Ejected drive ({DriveLabel( drive.Media )})" );
 	}
 
 	/// <summary>Shows the simulation's status lines on the stations they belong to.</summary>
@@ -194,19 +180,6 @@ public sealed partial class VotvReceiver : Component
 	{
 		foreach ( var (name, text) in Simulation.TakeNotices() )
 			foreach ( var screen in computers.Where( c => c.IsValid() && c.Station == name ) ) screen.Notify( text );
-	}
-
-	/// <summary>Host: a networked copy of a map drive, blank (its Media is new).</summary>
-	VotvComputer BlankDrive( VotvComputer near )
-	{
-		var template = computers.FirstOrDefault( c => c.IsValid() && c.Station == "Drive" );
-		if ( template == null ) return null;
-		var go = template.GameObject.Clone( near.WorldPosition );
-		go.NetworkSpawn();
-		var drive = go.GetComponent<VotvComputer>();
-		if ( drive == null ) return null;
-		computers = computers.Append( drive ).ToArray();
-		return drive;
 	}
 
 	/// <summary>
@@ -444,6 +417,11 @@ public sealed partial class VotvReceiver : Component
 		if ( Simulation == null ) return;
 		Simulation.NewDay( day );
 		nextDisplay = 0;
+		// daynightCycle's new-day continuation (push 8340, run each day): 'sandbox' from day 30 (8551) and 'alphaFinish' on the
+		// last list_events row's day (8959; the catalog sorts rows by time, whose last is the table's last, call0).
+		// shortcut: the story-mode gate on 'sandbox' (gamemode 0) is not checked; this mount is story only.
+		if ( day >= 30 ) VotvAdvancements.Record( Scene, "sandbox" );
+		if ( VotvPropCatalog.Catalog?.StoryEvents.LastOrDefault() is { } last && last.Day == day ) VotvAdvancements.Record( Scene, "alphaFinish" );
 	}
 
 	/// <summary>Make Default Order: reels, tape case and lid, a drive, a ZIP disc, an MRE, and a drive box when none lies loose.</summary>
@@ -572,10 +550,13 @@ public sealed partial class VotvReceiver : Component
 		if ( Simulation != null && Networking.IsHost ) LightingOn = Simulation.LightsOn;
 		if ( appliedLights != LightingOn )
 		{
-			foreach ( var lamp in Scene.GetAllObjects( true ).Where( o => o.Tags.Has( "votv-base-light" ) ) )
+			// false: a dark lamp is a disabled object and must come back. Tags inherit, so only the tagged object itself,
+			// never its "Switched" holder (the light switch's or the Blueprint's).
+			foreach ( var lamp in Scene.GetAllObjects( false ).Where( o => o.Tags.Has( "votv-base-light" ) && o.Parent?.Tags.Has( "votv-base-light" ) != true ) )
 				lamp.Enabled = LightingOn;
 			foreach ( var sw in Scene.GetAllComponents<VotvLightSwitch>() )
 				if ( sw.IsValid() ) sw.RefreshPower( LightingOn );
+			VotvKismet.PowerChanged( Breakers ); // translated lamps darken through their own bytecode (host only)
 			appliedLights = LightingOn;
 		}
 		if ( Simulation == null || !Networking.IsHost ) return;

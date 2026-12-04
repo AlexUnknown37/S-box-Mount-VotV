@@ -220,6 +220,7 @@ public sealed partial class VotvPlayerSystem : Component, ICameraModifier
 	protected override void OnUpdate()
 	{
 		if ( Scene.IsEditor ) return;
+		VotvKismet.Publish(); // the host's Blueprint opt-in set, for clients' next map build
 
 		if ( !Player.IsValid() || Player.IsProxy )
 			Player = Scene.GetAllComponents<PlayerController>().FirstOrDefault( p => !p.IsProxy );
@@ -484,7 +485,8 @@ public sealed partial class VotvPlayerSystem : Component, ICameraModifier
 			CloseModal();
 			return;
 		}
-		if ( !typing && modalKind == "inventory" && Input.Keyboard.Pressed( "tab" ) )
+		// ui_safe.OnKeyUp quits on Tab as well as Escape.
+		if ( !typing && modalKind is ("inventory" or VotvSafe.ModalKind) && Input.Keyboard.Pressed( "tab" ) )
 		{
 			CloseModal();
 			return;

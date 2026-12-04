@@ -106,8 +106,23 @@ public sealed class VotvCatalog
 		public bool Spoiler;
 	}
 
+	/// <summary>A list_physSound row (struct_physSound): sound object paths ("/Game/audio/..."), null where the row has None.</summary>
+	public sealed class PhysSound
+	{
+		public string Step, Impact, Soft, Damaged, Destroyed, Scrape;
+		public bool StaticSound = true;
+	}
+
+	/// <summary>
+	/// lib.physSound's result for a physical material that is not a row (or none): only step = foot_def_Cue, so impacts,
+	/// grabs, damage, breaking and scraping are silent.
+	/// </summary>
+	public static readonly PhysSound DefaultPhysSound = new() { Step = "/Game/audio/effects/physics/footsteps/foot_def_Cue" };
+
 	public Dictionary<string, Prop> Props { get; } = new( StringComparer.OrdinalIgnoreCase );
 	public Dictionary<string, Breakable> Breakables { get; } = new( StringComparer.OrdinalIgnoreCase );
+	/// <summary>list_physSound rows by physical material name (lib.physSound looks up GetDisplayName(physMat)).</summary>
+	public Dictionary<string, PhysSound> PhysSounds { get; } = new( StringComparer.OrdinalIgnoreCase );
 	/// <summary>list_lootTable rows: item id, max amount, chance (0..1).</summary>
 	public Dictionary<string, List<(string Item, int Amount, float Weight)>> Loot { get; } = new( StringComparer.OrdinalIgnoreCase );
 	public List<CraftRecipe> Recipes { get; } = new();
@@ -145,7 +160,11 @@ public sealed class VotvCatalog
 	public static VotvCatalog Load( UnrealPak pak )
 	{
 		var catalog = new VotvCatalog();
-		catalog.Read( pak, "list_props", ( pkg, id, row, texts ) => catalog.Props[id] = new Prop
+		var classPaths = new Dictionary<string, string>();
+		catalog.Read( pak, "list_props", ( pkg, id, row, texts ) =>
+		{
+			if ( Field<ObjectRef>( row, "spawnAsObject_" ) is { Index: < 0 } spawn ) classPaths[id] = pkg.ImportPackagePath( spawn.Index );
+			catalog.Props[id] = new Prop
 		{
 			Id = id,
 			Mesh = Field<ObjectRef>( row, "mesh_" ) is { Index: < 0 } mesh ? pkg.ImportPackagePath( mesh.Index ) : null,
@@ -160,7 +179,15 @@ public sealed class VotvCatalog
 			Heavy = Field( row, "heavy_", false ),
 			CanHold = Field( row, "canHold_", true ),
 			CanCollect = Field( row, "canCollect_", true ),
+		};
 		} );
+		// A row with no displayName shows as its class's own prop: mre_poison_* spawn prop_food_mrePoison_*, whose
+		// inherited default name is still "mre", so a poisoned MRE reads "MRE" like any other.
+		var classNames = new Dictionary<string, string>();
+		foreach ( var prop in catalog.Props.Values.Where( p => string.IsNullOrWhiteSpace( p.DisplayName ) ) )
+			if ( ClassPropName( pak, classPaths.GetValueOrDefault( prop.Id ), classNames ) is { } shownAs && shownAs != prop.Id
+				&& catalog.Props.GetValueOrDefault( shownAs ) is { DisplayName.Length: > 0 } shown )
+				(prop.DisplayName, prop.Description) = (shown.DisplayName, shown.Description);
 		catalog.Read( pak, "list_breakableProps", ( pkg, id, row, _ ) => catalog.Breakables[id] = new Breakable
 		{
 			Id = id,
@@ -176,7 +203,16 @@ public sealed class VotvCatalog
 					t.Get<float[]>( "Translation" ) ?? new float[3], t.Get<float[]>( "Scale3D" ) ?? new[] { 1f, 1f, 1f } ));
 			} ).Where( g => g.Item1.Length > 0 && g.Item1 != "None" ).ToList(),
 		} );
-		catalog.Read( pak, "list_lootTable", ( _, id, row, _ ) => catalog.Loot[id] = row.Values.OfType<List<object>>().SelectMany( l => l.OfType<PropertyBag>() ).Select( w => (
+		catalog.Read( pak, "list_physSound", ( pkg, id, row, _ ) =>
+		{
+			string Sound( string prefix ) => Field<ObjectRef>( row, prefix ) is { Index: < 0 } s ? pkg.ImportPackagePath( s.Index ) : null;
+			catalog.PhysSounds[id] = new PhysSound
+			{
+				Step = Sound( "step_" ), Impact = Sound( "impact_" ), Soft = Sound( "soft_" ), Damaged = Sound( "damaged_" ),
+				Destroyed = Sound( "destroyed_" ), Scrape = Sound( "scrape_" ), StaticSound = Field( row, "staticSound_", true ),
+			};
+		} );
+		catalog.Read( pak, "list_lootTable",( _, id, row, _ ) => catalog.Loot[id] = row.Values.OfType<List<object>>().SelectMany( l => l.OfType<PropertyBag>() ).Select( w => (
 			Field<string>( w, "object_" ) ?? "", Field( w, "amount_", 1 ), Field( w, "weight_", 1f ) ) ).Where( x => x.Item1.Length > 0 && x.Item1 != "None" ).ToList() );
 
 		static List<string> StringList( PropertyBag bag, string prefix ) =>
@@ -317,6 +353,23 @@ public sealed class VotvCatalog
 			} );
 		} );
 		return catalog;
+	}
+
+	/// <summary>A Blueprint class's default prop name (Default__X.name), following the template chain up to the parent that sets it.</summary>
+	static string ClassPropName( UnrealPak pak, string gamePath, Dictionary<string, string> known, int depth = 0 )
+	{
+		if ( gamePath is null || !gamePath.StartsWith( "/Game/", StringComparison.Ordinal ) || depth > 8 ) return null;
+		if ( known.TryGetValue( gamePath, out var found ) ) return found;
+		string name = null;
+		try
+		{
+			var pkg = new UnrealPackage( pak, "VotV/Content/" + gamePath[6..] );
+			if ( pkg.Exports.FirstOrDefault( e => e.ObjectName.StartsWith( "Default__", StringComparison.Ordinal ) ) is { } cdo )
+				name = PropertyReader.ReadTagged( pkg, pkg.ExportReader( cdo ) ).Get<string>( "name" ) is { Length: > 0 } own && own != "None" ? own
+					: ClassPropName( pak, pkg.ImportPackagePath( cdo.TemplateIndex ), known, depth + 1 );
+		}
+		catch ( Exception ) { }
+		return known[gamePath] = name;
 	}
 
 	void Read( UnrealPak pak, string table, Action<UnrealPackage, string, PropertyBag, Dictionary<string, string>> add )

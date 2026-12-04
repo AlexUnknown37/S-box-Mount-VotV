@@ -26,6 +26,34 @@ class VotvModel( string pakPath ) : ResourceLoader<VotvMount>
 	internal static float RoundedImpactRadius( Model model )
 		=> model is not null && RoundedBounds.TryGetValue( model, out var bounds ) ? bounds.RadiusCm : 0;
 
+	/// <summary>Material slot 0's package ("/Game/...") per built model; physical material name per material package (null = none).</summary>
+	static readonly ConditionalWeakTable<Model, string> SlotZeroMaterials = new();
+	static readonly Dictionary<string, string> PhysicalMaterials = new( StringComparer.OrdinalIgnoreCase );
+
+	/// <summary>
+	/// The physical material name of the model's material slot 0 (comp_physicsImpact.getComponentPhysmat: GetMaterial(0)
+	/// → GetPhysicalMaterial), read from the pak once per material; null name = the engine default. False: not a VotV mesh.
+	/// shortcut: UE override materials and a Blueprint's physmat_override / BodyInstance override are not read.
+	/// </summary>
+	internal static bool PhysicalMaterial( Model model, out string name )
+	{
+		name = null;
+		if ( model is null || !SlotZeroMaterials.TryGetValue( model, out var material ) ) return false;
+		lock ( PhysicalMaterials )
+		{
+			if ( PhysicalMaterials.TryGetValue( material, out name ) ) return true;
+			try { name = Sandbox.Mounting.Directory.Get( "votv" ) is VotvMount { Pak: { } pak } ? WaterBuoyancy.PhysicalMaterial( pak, WaterBuoyancy.PakPath( material ) ) : null; }
+			catch ( Exception ) { name = null; }
+			PhysicalMaterials[material] = name;
+			return true;
+		}
+	}
+
+	/// <summary>lib.physSound for the model: its list_physSound row, else VotV's default (silent but for footsteps).</summary>
+	internal static VotvCatalog.PhysSound PhysSound( Model model )
+		=> PhysicalMaterial( model, out var name ) && name is not null && VotvPropCatalog.Catalog?.PhysSounds.GetValueOrDefault( name ) is { } row
+			? row : VotvCatalog.DefaultPhysSound;
+
 	/// <summary>
 	/// The model of <paramref name="mesh"/>. <paramref name="mirror"/> negates local Y (winding and tangent frames
 	/// follow) so a mirrored placement can use positive scale; see <see cref="VotvMap.BuildMeshes"/>.
@@ -62,6 +90,7 @@ class VotvModel( string pakPath ) : ResourceLoader<VotvMount>
 		if ( collision ) AddCollision( builder, pkg, mesh, positions, indices, M );
 		builder.AddTraceMesh( positions, indices );
 		var model = builder.Create();
+		if ( model is not null && WaterBuoyancy.SlotZero( mesh ) is { } slotZero ) SlotZeroMaterials.GetValue( model, _ => slotZero );
 		if ( collision && model is not null && positions.Length > 0 )
 		{
 			// Reconstruct UE's asset-space box and sphere from LOD0 positions.

@@ -21,8 +21,18 @@ cmd /c mklink /J "$link" "$paks" | Out-Null
 Write-Host "Linked $link -> $paks"
 
 if ($Sbox) {
+	# The client loads the trusted DLL built into build\votv (tools\build-mount), so mounts\votv points there, not at the
+	# votv project folder. build\votv\Assets is a junction to votv\Assets, made before the first build.
+	$build = Join-Path $mount '..\build\votv'
+	New-Item -ItemType Directory -Force $build | Out-Null
+	$build = Resolve-Path $build
+	$buildAssets = Join-Path $build 'Assets'
+	if (-not (Test-Path $buildAssets)) { cmd /c mklink /J "$buildAssets" "$assets" | Out-Null }
+	elseif (-not ((Get-Item $buildAssets).Attributes -band [IO.FileAttributes]::ReparsePoint)) { Write-Warning "$buildAssets is a plain folder; delete it and re-run to link it to $assets" }
+	if (-not (Test-Path (Join-Path $build 'package.local.votv.dll'))) { Write-Warning "No DLL in $build yet: run dotnet build -c Release tools/build-mount" }
+
 	$target = Join-Path $Sbox 'mounts\votv'
 	if (Test-Path $target) { cmd /c rmdir "$target" | Out-Null }
-	cmd /c mklink /J "$target" "$mount" | Out-Null
-	Write-Host "Installed mount: $target -> $mount"
+	cmd /c mklink /J "$target" "$build" | Out-Null
+	Write-Host "Installed mount: $target -> $build"
 }

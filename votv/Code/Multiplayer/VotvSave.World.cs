@@ -45,9 +45,18 @@ static partial class VotvSave
 		public bool Infrared { get; set; }
 		public float TimeLeft { get; set; }
 		public float Gas { get; set; }
+		/// <summary>A safe's password (prop_safe.getData strings slot 0); On is @locked, Auxiliary its door open.</summary>
+		public string Password { get; set; }
 	}
 
 	static bool Placement( GameObject go ) => go.Tags.TryGetAll( includeAncestors: false ).Contains( VotvMap.PlacementTag );
+
+	/// <summary>
+	/// A saved storage item of a class VotV makes an open container (prop_garbageContainer_C, prop_openContainer_*): older
+	/// builds gave those a storage window, so a save from then gets what they held put back out where they stand.
+	/// </summary>
+	static bool OpenContainer( VotvItem item ) => item is { Kind: VotvItemKind.Container, ActorClass: { } c }
+		&& (c.StartsWith( "prop_garbageContainer", StringComparison.OrdinalIgnoreCase ) || c.StartsWith( "prop_openContainer", StringComparison.OrdinalIgnoreCase ));
 
 	internal static void MarkId( GameObject go, Guid id ) => go.AddComponent<VotvSaveIdentity>().Key = id;
 
@@ -63,10 +72,13 @@ static partial class VotvSave
 		|| go.GetComponent<VotvToggleProp>( true ) != null || go.GetComponent<VotvKitchen>( true ) != null
 		|| go.GetComponent<VotvFixture>( true ) != null || go.GetComponent<VotvMicrowave>( true ) != null
 		|| go.GetComponent<VotvSecurityCamera>( true ) != null || go.GetComponent<VotvKerfur>( true ) != null
-		|| go.GetComponent<VotvTapeUnit>( true ) != null || go.GetComponent<VotvCremator>( true ) != null;
+		|| go.GetComponent<VotvTapeUnit>( true ) != null || go.GetComponent<VotvCremator>( true ) != null
+		|| go.GetComponent<VotvSafe>( true ) != null;
 
 	static bool IsProp( GameObject go ) =>
 		go.IsValid() && go.GetComponentInParent<VotvAtv>( true ) == null &&
+		// A bought microwave's door is re-hung by the microwave on load (VotvMap.HangBoughtDoor); saved, it would come back loose.
+		go.GetComponent<VotvHingeDoor>( true )?.Frame?.GetComponent<VotvMicrowave>( true ) is not { Bought: true } &&
 		(go.GetComponent<VotvPropMeta>( true ) is { } meta
 			? go.GetComponent<Rigidbody>( true ) != null || meta.CanCollect || meta.Kind == VotvItemKind.Container
 			: Placement( go ) && go.GetComponent<Rigidbody>( true ) != null && !VotvInventory.IsHinged( go ));
@@ -107,9 +119,11 @@ static partial class VotvSave
 				VotvKerfur a => ("kerfur", a.IsOn, false, false, 0f),
 				VotvTapeUnit a => ("tape", a.Recording, false, false, 0f),
 				VotvCremator a => ("cremator", a.Burning, a.Closed, a.Pouring, a.Windup),
+				VotvSafe a => ("safe", a.Locked, a.Door?.Open == true, false, 0f),
 				_ => throw new InvalidOperationException( "Unknown device." )
 			};
 			if ( c is VotvCremator cremator ) state.Gas = cremator.GasAmount;
+			if ( c is VotvSafe safe ) state.Password = safe.Password;
 			return state;
 		} ).ToList();
 		data.Breakers = VotvReceiver.Of( scene )?.Simulation?.ExportBreakerStates();
@@ -124,7 +138,8 @@ static partial class VotvSave
 			.Concat( scene.GetAllComponents<VotvSecurityCamera>().Where( c => !c.IsRobotCamera ) )
 			.Concat( scene.GetAllComponents<VotvKerfur>() )
 			.Concat( scene.GetAllComponents<VotvTapeUnit>() )
-			.Concat( scene.GetAllComponents<VotvCremator>() );
+			.Concat( scene.GetAllComponents<VotvCremator>() )
+			.Concat( scene.GetAllComponents<VotvSafe>() );
 
 	static bool Finite( Transform pose ) => float.IsFinite( pose.Position.Length )
 		&& float.IsFinite( pose.Scale.Length ) && float.IsFinite( pose.Rotation.x + pose.Rotation.y + pose.Rotation.z + pose.Rotation.w );
@@ -167,6 +182,8 @@ static partial class VotvSave
 			var go = objects.GetValueOrDefault( prop.Id );
 			if ( !go.IsValid() )
 			{
+				// The map's dumpsters are no longer saved props: an older save's entry must not spawn a second one.
+				if ( prop.Placement && OpenContainer( prop.Data.Item ) ) continue;
 				go = sync.HostSpawn( prop.Data.Item, prop.Pose.Position, prop.Pose.Rotation, Vector3.Zero, prop.Id, prop.Pose );
 				if ( !go.IsValid() ) continue;
 				if ( prop.Placement ) go.Tags.Add( VotvMap.PlacementTag );
@@ -179,7 +196,16 @@ static partial class VotvSave
 		foreach ( var prop in data.Props )
 		{
 			var go = objects.GetValueOrDefault( prop.Id );
-			if ( !go.IsValid() || go.GetComponent<VotvPropMeta>( true ) is not { } meta ) continue;
+			var meta = go.IsValid() ? go.GetComponent<VotvPropMeta>( true ) : null;
+			if ( OpenContainer( prop.Data.Item ) && meta?.Kind != VotvItemKind.Container )
+			{
+				var held = prop.Data.Restore( scene );
+				var at = (go.IsValid() ? go.WorldPosition : prop.Pose.Position) + Vector3.Up * 48;
+				foreach ( var stored in held.Contents ?? VotvItem.FromNames( held.ContainerItems ) )
+					sync.HostSpawn( stored, at, Rotation.Identity, Vector3.Zero );
+				continue;
+			}
+			if ( !meta.IsValid() ) continue;
 			var item = prop.Data.Restore( scene );
 			if ( prop.Cooked && item.PropId != meta.PropId && item.PropId != null ) VotvWorldSync.Become( meta, item.PropId );
 			(meta.ContainerLocked, meta.UsesLeft, meta.Opened, meta.Temperature, meta.Cooked) =
@@ -223,6 +249,12 @@ static partial class VotvSave
 				case "tape" when go.GetComponent<VotvTapeUnit>( true ) is { } a: a.Recording = state.On; break;
 				case "cremator" when go.GetComponent<VotvCremator>( true ) is { } a:
 					(a.Burning, a.Closed, a.Pouring, a.Windup, a.GasAmount) = (state.On, state.Auxiliary, state.Infrared, state.TimeLeft, state.Gas);
+					break;
+				// prop_safe.loadData: @locked, then @password
+				case "safe" when go.GetComponent<VotvSafe>( true ) is { } a:
+					a.Locked = state.On;
+					if ( !string.IsNullOrEmpty( state.Password ) ) a.Password = state.Password;
+					if ( a.Door is { } door ) door.Open = state.Auxiliary;
 					break;
 			}
 		}

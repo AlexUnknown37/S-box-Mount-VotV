@@ -27,6 +27,15 @@ public partial class VotvMount
 		return (file, volume, wave.Get( "Pitch", 1f ) * (pick?.Pitch ?? 1f), soundClass, profile);
 	}
 
+	/// <summary>Whether a SoundWave (bLooping) or SoundCue (a looping wave player) plays until stopped.</summary>
+	internal bool AudioLoops( string path )
+	{
+		if ( Pak == null || string.IsNullOrEmpty( path ) || !path.StartsWith( "/Game/", StringComparison.OrdinalIgnoreCase ) ) return false;
+		if ( SoundProperties.Read( Pak, path, "SoundWave" ) is { } wave ) return wave.Get( "bLooping", false );
+		var pick = SoundCueReader.TryRead( Pak, path )?.Sample();
+		return pick?.Looping == true;
+	}
+
 	/// <summary>A cooked VotV SoundWave ("/Game/audio/effects/tick1") as a SoundFile, decoded once and cached.</summary>
 	internal SoundFile GameSound( string path, bool loop = false )
 	{

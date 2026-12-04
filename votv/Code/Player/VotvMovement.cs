@@ -466,8 +466,10 @@ sealed class VotvMovement( VotvPlayerSystem system )
 			var go = hit.Collider?.GameObject ?? hit.GameObject;
 			if ( !hit.Hit || !go.IsValid() ) return;
 			var meta = go.GetComponentInParent<VotvPropMeta>();
-			sounds = VotvFootsteps.Pick( go.Name, go.Parent?.Name, VotvInventory.ModelOf( go )?.ResourcePath, meta?.PropId, meta?.ActorClass,
-				hit.Surface?.ResourceName );
+			var model = VotvInventory.ModelOf( go );
+			// A mount-built mesh with a list_physSound physical material steps on its row's step cue; anything else guesses by name.
+			sounds = VotvModel.PhysSound( model ) is var row && row != Votv.Unreal.VotvCatalog.DefaultPhysSound && row.Step is { } step ? new[] { step }
+				: VotvFootsteps.Pick( go.Name, go.Parent?.Name, model?.ResourcePath, meta?.PropId, meta?.ActorClass, hit.Surface?.ResourceName );
 		}
 		VotvAudio.PlayNetworked( sounds[Random.Shared.Next( sounds.Length )], feet, volume * Random.Shared.Float( .85f, 1 ),
 			pitch * Random.Shared.Float( .93f, 1.07f ), 900 );
@@ -575,8 +577,8 @@ sealed class VotvMovement( VotvPlayerSystem system )
 
 /// <summary>
 /// Footstep SoundWaves per surface, from the step_ column of VotV's list_physSound (each cue's waves, verified in the v11
-/// pak). Engine-free. The mount keeps no physical materials, so the surface is guessed from names like
-/// <see cref="VotvImpactSounds"/>.
+/// pak). Engine-free. The fallback for surfaces whose model has no list_physSound physical material (merged scenery,
+/// landscape, BSP): the surface is guessed from names.
 /// shortcut: the landscape is all grass and merged static scenery (base floors, BSP) is foot_def (the concrete row); sample
 /// landscape layers or keep per-mesh phys materials in the cells if dirt roads or wooden floors must sound right.
 /// </summary>

@@ -50,6 +50,14 @@ public sealed class VotvTextSign : Component
 		_renderer.FogStrength = 1f;
 	}
 
+	/// <summary>A translated Blueprint's K2_SetText / SetHorizontalAlignment (VotvBlueprintActor's synced <c>.text</c>, <c>.halign</c>).</summary>
+	internal void Set( string text, TextRenderer.HAlignment align )
+	{
+		(Text, HorizontalAlignment) = (text, align);
+		if ( _renderer.IsValid() ) (_renderer.Text, _renderer.HorizontalAlignment) = (text, align);
+		else if ( Enabled && !string.IsNullOrWhiteSpace( text ) ) { Enabled = false; Enabled = true; } // OnEnabled makes the renderer
+	}
+
 	protected override void OnDisabled()
 	{
 		Live.Remove( this );

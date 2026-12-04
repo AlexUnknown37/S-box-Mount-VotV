@@ -178,7 +178,7 @@ public sealed partial class VotvPowerCord : Component, Component.IPressable
 		go.AddComponent<ModelRenderer>().Model = model;
 		var box = go.AddComponent<BoxCollider>();
 		// Never under 1.5 in, so it stays easy to aim at.
-		(box.Center, box.Scale) = (model.Bounds.Center, Vector3.Max( model.Bounds.Size, 1.5f / MathF.Max( go.WorldScale.x, 0.01f ) ));
+		(box.Center, box.Scale, box.IsTrigger) = (model.Bounds.Center, Vector3.Max( model.Bounds.Size, 1.5f / MathF.Max( go.WorldScale.x, 0.01f ) ), true);
 		var body = go.AddComponent<Rigidbody>();
 		(body.MassOverride, body.StartAsleep, body.LinearDamping, body.AngularDamping) = (1, true, .5f, 2);
 		var meta = go.AddComponent<VotvPropMeta>();
@@ -370,6 +370,14 @@ public sealed partial class VotvPowerCord : Component, Component.IPressable
 		var carried = socket is null && Held && !IsProxy;
 		var body = GetComponent<Rigidbody>();
 		if ( body.IsValid() && body.MotionEnabled != carried ) body.MotionEnabled = carried;
+		if ( GetComponent<BoxCollider>() is { } box )
+		{
+			// VotV's reeled-in/plugged head is QueryOnly (cord_C disconnect): a trigger here, still aimed at (VotvInteract traces
+			// triggers), solid only once carried clear of its own appliance's body, which it would otherwise shove.
+			var solid = carried && !(Appliance.IsValid() && Appliance.GetComponentInParent<Rigidbody>()?.PhysicsBody is { } own
+				&& own.GetBounds().Overlaps( box.GetWorldBounds() ));
+			if ( box.IsTrigger == solid ) box.IsTrigger = !solid;
+		}
 		if ( !IsProxy )
 		{
 			if ( socket is not null ) (WorldPosition, WorldRotation) = (socket.SocketPosition, socket.WorldRotation);

@@ -27,6 +27,12 @@ public sealed partial class VotvHingeProp : Component, Component.IPressable
 	[Property] public float Speed { get; set; } = 180;
 	[Property] public string OpenSound { get; set; }
 	[Property] public string CloseSound { get; set; }
+	/// <summary>
+	/// prop_safeDoor_C: its safe. While that is locked (updLock: door @locked = safe @locked) the door doesn't swing and use
+	/// is getActionOptions' only option, 4, which actionOptionIndex turns into ui_safe.enter.
+	/// </summary>
+	[Property] public VotvSafe Safe { get; set; }
+	bool SafeLocked => Safe.IsValid() && Safe.Locked;
 
 #pragma warning disable CS0618 // This DLL has no generated Sync setter; Query polling lets the engine observe changes.
 	[Sync( SyncFlags.FromHost | VotvSyncFlags.Poll )] public bool Open { get; set; }
@@ -45,11 +51,14 @@ public sealed partial class VotvHingeProp : Component, Component.IPressable
 		Turn();
 	}
 
-	public Component.IPressable.Tooltip? GetTooltip( Component.IPressable.Event e ) => new( Title, "door_front", Open ? "Close" : "Open" );
+	// prop_safeDoor_C.lookAt @64-@203: SelectString("Use mouse wheel to unlock the safe", swinger text, safe.locked)
+	public Component.IPressable.Tooltip? GetTooltip( Component.IPressable.Event e ) =>
+		SafeLocked ? new( Title, "lock", "Use mouse wheel to unlock the safe" ) : new( Title, "door_front", Open ? "Close" : "Open" );
 
 	public bool Press( Component.IPressable.Event e )
 	{
 		if ( e.Source is not PlayerController { IsProxy: false } ) return false;
+		if ( SafeLocked ) return Safe.Enter();
 		RequestToggle();
 		return true;
 	}
@@ -92,7 +101,7 @@ public sealed partial class VotvHingeProp : Component, Component.IPressable
 
 	void HostToggle()
 	{
-		if ( !Networking.IsHost || !VotvRpcGuard.CallerNear( Scene, WorldPosition, 250 ) ) return;
+		if ( !Networking.IsHost || SafeLocked || !VotvRpcGuard.CallerNear( Scene, WorldPosition, 250 ) ) return;
 		Open = !Open;
 		if ( Open && !string.IsNullOrEmpty( OpenSound ) ) VotvAudio.PlayNetworked( OpenSound, WorldPosition, 0.5f );
 	}
